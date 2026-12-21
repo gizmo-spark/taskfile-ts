@@ -83,4 +83,7 @@ Legend: ✅ implemented · 🟡 accepted with warning (planned) · ⛔ rejected 
 
 **Measured conformance: 90%** (42/50 cases pass, 6 partial)
 Full per-case matrix (status, oracle match, why): see [SUPPORT.md](SUPPORT.md) (generated).
+
+📊 **Interactive report** (same data, filterable): published by CI on every main push →
+<https://gizmo-spark.github.io/taskfile-ts/conformance.html> (or locally: `node tools/conformance.mjs --write` → `reports/conformance.html`).
 <!-- conformance:end -->

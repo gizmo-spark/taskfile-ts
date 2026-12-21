@@ -45,6 +45,10 @@ jobs:
   golden:
     # parity vs the real go-task binary — the repo's core claim, enforced
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +64,24 @@ jobs:
       - run: node bin/taskrun --file Taskfile.yml ci-golden
       - name: conformance check
         run: node tools/conformance.mjs --check
+      - name: configure pages
+        uses: actions/configure-pages@v4
+      - name: upload conformance HTML report
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: reports
+
+  pages:
+    # publishes reports/conformance.html at the repo's GitHub Pages URL
+    needs: golden
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
 
   self-host:
     needs: test

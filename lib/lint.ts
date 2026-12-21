@@ -32,9 +32,10 @@ const IGNORED = new Set(['node_modules', '.git', 'dist', '.task', 'out']);
 function globRegex(glob: string): RegExp {
   let out = '';
   for (let i = 0; i < glob.length; i++) {
-    if (glob[i] === '*' && glob[i + 1] === '*') { out += '(?:.*/)?'; i++; }
-    else if (glob[i] === '*') out += '[^/]*';
-    else out += /[\\^$+?.()|[\]{}]/.test(glob[i]) ? `\\${glob[i]}` : glob[i];
+    const ch = glob[i] ?? '';
+    if (ch === '*' && glob[i + 1] === '*') { out += '(?:.*/)?'; i++; }
+    else if (ch === '*') out += '[^/]*';
+    else out += /[\\^$+?.()|[\]{}]/.test(ch) ? `\\${ch}` : ch;
   }
   return new RegExp(`^${out}$`);
 }
@@ -94,7 +95,7 @@ export function lintProject(root: string, { profileId, recipesDir, parse }: { pr
     const rule = rules.get(ruleId);
     if (!rule) continue;
     if (rule.type === 'required_paths') {
-      const exists = (p: string): boolean => p.includes('*') ? files.length > 0 && fs.existsSync(path.join(root, p.split('/')[0])) : fs.existsSync(path.join(root, p));
+      const exists = (p: string): boolean => p.includes('*') ? files.length > 0 && fs.existsSync(path.join(root, String(p.split('/')[0] ?? ''))) : fs.existsSync(path.join(root, p));
       for (const p of rule.paths ?? []) {
         if (!exists(p)) add(rule, p, 1, String(rule.message ?? rule.id).replace('{path}', p));
       }
@@ -111,7 +112,7 @@ export function lintProject(root: string, { profileId, recipesDir, parse }: { pr
       } else if (rule.type === 'import_forbidden' && rule.imports?.length) {
         for (const m of content.matchAll(/^\s*import\s+(?:static\s+)?([^;\n]+);?/gm)) {
           const imported = (m[1] ?? '').trim();
-          if (rule.imports.some((p) => { try { return new RegExp(p).test(imported); } catch { return imported.includes(String(p)); } })) {
+          if (rule.imports.some((p) => { const pat = String(p ?? ''); try { return new RegExp(pat).test(imported); } catch { return imported.includes(pat); } })) {
             const { line } = lineCol(content, m.index ?? 0);
             add(rule, file, line, String(rule.message ?? rule.id).replace('{import}', imported));
           }

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-21T21:39:58.682Z",
+ "generated": "2026-12-21T22:55:50.346Z",
  "conformance": 86,
  "oracle": "go-task present",
  "results": [
@@ -258,7 +258,7 @@
   {
    "id": "for/split",
    "cat": "for",
-   "status": "unsupported",
+   "status": "fail",
    "note": "string vars treated as single ITEM; split=/as: = phase 2",
    "oracle": "match"
   },

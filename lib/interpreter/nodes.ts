@@ -6,7 +6,7 @@
  */
 import { compileScope, renderStepCompiled, taskBaseDir, type CompileCtx } from '../compile.ts';
 import type { CompiledStep } from '../compiled.ts';
-import type { RunMode, Taskfile, VarValue } from '../types.ts';
+import type { ForSpec, RunMode, Taskfile, VarValue } from '../types.ts';
 import { render } from '../template.ts';
 
 export type Source = { file?: string; line?: number; col?: number; where?: string };
@@ -22,7 +22,7 @@ export type Node =
       needsVar?: (name: string) => boolean }
   | { kind: 'seq'; items: Node[] }
   | { kind: 'parallel'; items: Node[] }
-  | { kind: 'expand'; sourceVar: string; raw: CompiledStep; scope: Record<string, VarValue>; baseDir: string; ctx: CompileCtx; where: string; envChain?: Record<string, string>; fallbackIgnore?: boolean; guard?: GuardTest }
+  | { kind: 'expand'; for: ForSpec; raw: CompiledStep; scope: Record<string, VarValue>; baseDir: string; ctx: CompileCtx; where: string; envChain?: Record<string, string>; fallbackIgnore?: boolean; guard?: GuardTest }
   | { kind: 'guard'; test: GuardTest; body: Node }
   | { kind: 'call'; target: string; vars: Record<string, unknown>; timeout?: number; src?: Source }
   | { kind: 'effect'; step: CompiledStep; baseDir: string; envChain?: Record<string, string>; src?: Source };
@@ -46,8 +46,8 @@ export function stepNode(rendered: CompiledStep, where: string, baseDir: string,
 
 /** spec cmd → node, leaving `for:` lazy (§L.1: the body is not cloned N times here) */
 function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: CompileCtx, baseDir: string, where: string, envChain?: Record<string, string>, fallbackIgnore?: boolean): Node {
-  if (rawStep.for?.var) {
-    return { kind: 'expand', sourceVar: rawStep.for.var, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
+  if (rawStep.for && (!Array.isArray(rawStep.for) ? Object.keys(rawStep.for).length : rawStep.for.length)) {
+    return { kind: 'expand', for: rawStep.for as ForSpec, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
   }
   const rendered = renderStepCompiled(rawStep, scope, ctx, baseDir, where);
   if (ctx.secretNames?.size && rendered.echo) {
@@ -113,13 +113,20 @@ export async function buildTaskPlan(name: string, callVars: Record<string, unkno
   return node;
 }
 
+function describeFor(fs: ForSpec | undefined): string {
+  if (!fs) return '?';
+  if (Array.isArray(fs)) return JSON.stringify(fs);
+  if (fs.matrix) return `matrix ${JSON.stringify(Object.keys(fs.matrix))}`;
+  return `{{.${fs.var ?? '?'}}}${fs.split !== undefined ? ` split:${JSON.stringify(fs.split)}` : ''}${fs.as ? ` as:${fs.as}` : ''}`;
+}
+
 /** ⚙️ plan printout (task explain / web sim): one node per line, with 🖥 origin when known */
 export function describePlan(node: Node, depth = 0, out: string[] = []): string[] {
   const label: Record<Node['kind'], () => string> = {
     task: () => `task ${node.kind === 'task' ? node.name : ''} [run:${node.kind === 'task' ? node.runMode : ''}${node.kind === 'task' && node.timeout ? ` timeout:${node.kind === 'task' ? node.timeout : ''}` : ''}]`,
     seq: () => 'seq (sequential cmds)',
     parallel: () => 'parallel (deps, ALWAYS in parallel)',
-    expand: () => `for {{.${node.kind === 'expand' ? node.sourceVar : '?'}}} → N children in the loop`,
+    expand: () => `for ${describeFor(node.kind === 'expand' ? node.for : undefined)} → N children in the loop`,
     guard: () => node.kind === 'guard' ? (node.test.type === 'platforms' ? `guard platforms ${JSON.stringify(node.test.accepts)}` : `guard if ${JSON.stringify(node.test.script)}`) : 'guard',
     call: () => `call ${node.kind === 'call' ? node.target : ''}${node.kind === 'call' && node.timeout ? ` (timeout ${node.timeout}ms)` : ''}`,
     effect: () => `${node.kind === 'effect' ? node.step.driver : ''}: ${String((node.kind === 'effect' ? (node.step.echo ?? node.step.args.cmd) : '') ?? '')}`,

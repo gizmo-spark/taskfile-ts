@@ -65,20 +65,11 @@ function normalizeDep(raw: RawDep, path: string): Dep {
   throw new SpecError('dep must be a string or {task: name}', path);
 }
 
-function warnFor(rawFor: unknown, path: string): void {
-  if (rawFor && typeof rawFor === 'object' && !Array.isArray(rawFor)) {
-    const f = rawFor as Record<string, unknown>;
-    if (f.matrix) warnings.push(`for: matrix not ported yet (phase 2)${path ? ` (in ${path})` : ''} — ignored`);
-    if (f.split !== undefined || f.as) warnings.push(`for: split:/as: not ported yet (phase 2)${path ? ` (in ${path})` : ''} — treated as whole-value ITEM`);
-  }
-}
-
 function normalizeCmd(raw: RawCmd, path: string): Step {
   if (typeof raw === 'string') return { driver: 'shell', args: { cmd: raw }, echo: raw };
   if (Array.isArray(raw) || raw === null || typeof raw !== 'object') throw new SpecError('cmd must be a string or map', path);
   const map = raw as Record<string, unknown>;
   if (map.defer !== undefined && Object.keys(map).length === 1) {
-    warnFor(undefined, path);
     return { driver: 'shell', args: { cmd: String(map.defer) }, ignoreError: true, echo: `defer (ignored): ${String(map.defer)}`, _deferred: true } as Step;
   }
   for (const k of Object.keys(map)) if (CMD_UNPORTED.has(k)) warnings.push(`cmd with "${k}:" not ported — ignored`);
@@ -94,7 +85,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
         echo: `task: ${String(map.task)}`,
         silent: Boolean(map.silent),
         ignoreError: Boolean(map.ignore_error),
-        for: map.for as { var: string } | undefined,
+        for: map.for as Step['for'],
         if: map.if as string | undefined,
         platforms: map.platforms as string[] | undefined,
       }) },
@@ -103,7 +94,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
         args: { builtin: String(map.builtin), args: (map.args as Record<string, unknown> | undefined) ?? {} },
         silent: Boolean(map.silent),
         ignoreError: Boolean(map.ignore_error),
-        for: map.for as { var: string } | undefined,
+        for: map.for as Step['for'],
         if: map.if as string | undefined,
         echo: `!${String(map.builtin)}`,
       }) },
@@ -116,7 +107,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
         ignoreError: Boolean(map.ignore_error),
         platforms: map.platforms as string[] | undefined,
         timeout: parseTimeout(map.timeout),
-        for: map.for as { var: string } | undefined,
+        for: map.for as Step['for'],
         if: map.if as string | undefined,
         echo: String(map.echo ?? map.cmd),
       }) },

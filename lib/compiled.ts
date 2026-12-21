@@ -1,11 +1,11 @@
 /** Product of the compile stage: IR per-invocation, immutable during the run (ESPECIFICACION B). */
-import type { Dep, RunMode, Step, VarValue } from './types.ts';
+import type { Dep, ForSpec, RunMode, Step, VarValue } from './types.ts';
 
 export type CompiledStep = Step & {
   /** vars scope for drivers that render (builtin) */
   vars?: Record<string, VarValue>;
   /** present only until expansion; afterwards always undefined */
-  for?: { var: string };
+  for?: ForSpec;
 };
 
 export type CompiledTask = {

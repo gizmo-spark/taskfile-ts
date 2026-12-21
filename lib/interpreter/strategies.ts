@@ -136,12 +136,11 @@ const guardStrategy = {
   },
 };
 
-/** ---------------- expand: for: lazy, ITEM/KEY per iteration ---------------- */
+/** ---------------- expand: for: lazy (var|split|as|matrix|literal), one item per iteration ---------------- */
 const expandStrategy = {
   start(f: Frame, _svc: Svc): Cmd[] {
     if (f.node.kind !== 'expand') return [];
-    const list = f.node.scope[f.node.sourceVar];
-    f.state.items = Array.isArray(list) ? list : [String(list ?? '')];
+    f.state.items = expandItems(f.node.for, f.node.scope);
     f.state.i = 0;
     return this.next(f);
   },
@@ -150,8 +149,11 @@ const expandStrategy = {
     const items = f.state.items as unknown[];
     const i = Number(f.state.i ?? 0);
     if (i >= items.length) return [{ op: 'finish', result: done() }];
-    const item = (items[i] ?? '') as import('../types.ts').VarValue;   // items comes from the scope: VarValue by construction
-    const rendered = renderStepCompiled({ ...f.node.raw, for: undefined }, { ...f.node.scope, ITEM: item, KEY: String(i) }, f.node.ctx, f.node.baseDir, `${f.node.where} (ITEM=${String(item)})`);
+    // 3.54 oracle: as: renames the item slot (ITEM is then EMPTY); no KEY is ever injected.
+    const item = items[i] as import('../types.ts').VarValue;
+    const fs = f.node.for;
+    const named = !Array.isArray(fs) && typeof fs.as === 'string' && fs.as ? fs.as : 'ITEM';
+    const rendered = renderStepCompiled({ ...f.node.raw, for: undefined }, { ...f.node.scope, [named]: item }, f.node.ctx, f.node.baseDir, `${f.node.where} (${named}=${label(item)})`);
     return [{ op: 'schedule', nodes: [stepNode(rendered, `${f.node.where}[${i}]`, f.node.baseDir, f.node.envChain, f.node.fallbackIgnore)] }];
   },
   event(f: Frame, ev: Ev, svc: Svc): Cmd[] {
@@ -161,6 +163,30 @@ const expandStrategy = {
     return this.next(f);
   },
 };
+
+/** for: sources — var list, string+split, literal list (3.54: literal strings, not names), matrix cartesian */
+function expandItems(fs: import('../types.ts').ForSpec, scope: Record<string, import('../types.ts').VarValue>): unknown[] {
+  if (Array.isArray(fs)) return fs;
+  if (fs.matrix) return matrixCombos(fs.matrix);
+  const v = scope[fs.var ?? ''];
+  if (typeof v === 'string' && fs.split !== undefined) return v.split(fs.split);
+  return Array.isArray(v) ? v : [v ?? ''];
+}
+
+function matrixCombos(m: Record<string, unknown[]>): Record<string, unknown>[] {
+  const keys = Object.keys(m);
+  let acc: Record<string, unknown>[] = [{}];
+  for (const k of keys) {
+    const nextAcc: Record<string, unknown>[] = [];
+    for (const combo of acc) for (const v of m[k] ?? []) nextAcc.push({ ...combo, [k]: v });
+    acc = nextAcc;
+  }
+  return acc;
+}
+
+function label(item: unknown): string {
+  return typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item);
+}
 
 /** ---------------- call: join into the core (dedup/cycles are decided by loop.ts) ---------------- */
 const callStrategy = {

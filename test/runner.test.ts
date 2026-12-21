@@ -105,6 +105,60 @@ test('for: {var:} expands at compile (N spawns with ITEM)', async () => {
   assert.deepEqual(state.calls, ['echo s=x', 'echo s=y', 'echo s=z']);
 });
 
+test('for: split: splits a string var into ITEMs (3.54 oracle)', async () => {
+  const { spawn, state } = makeSpawn(scriptBehavior);
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: [{ cmd: 'echo i={{.ITEM}}', for: { var: 'S', split: ' ' } }] } }, { vars: { S: 'a b' } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.equal(res.exitCode, 0);
+  assert.deepEqual(state.calls, ['echo i=a', 'echo i=b']);
+});
+
+test('for: as: renames the item slot; ITEM stays empty (3.54 oracle)', async () => {
+  const { spawn, state } = makeSpawn(scriptBehavior);
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: [{ cmd: 'echo v={{.val}} ITEM=[{{.ITEM}}]', for: { var: 'L', as: 'val' } }] } }, { vars: { L: ['x', 'y'] } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.equal(res.exitCode, 0);
+  assert.deepEqual(state.calls, ['echo v=x ITEM=[]', 'echo v=y ITEM=[]']);
+});
+
+test('for: matrix → cartesian combos reachable as {{.ITEM.KEY}} (3.54 oracle)', async () => {
+  const { spawn, state } = makeSpawn(scriptBehavior);
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: [{ cmd: 'echo {{.ITEM.K1}}', for: { matrix: { K1: ['p', 'q'] } } }] } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.equal(res.exitCode, 0);
+  assert.deepEqual(state.calls, ['echo p', 'echo q']);
+});
+
+test('for: [A, B] iterates the LITERAL strings (3.54 oracle, not var names)', async () => {
+  const { spawn, state } = makeSpawn(scriptBehavior);
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: [{ cmd: 'echo i={{.ITEM}}', for: ['P', 'Q'] }] } }, { vars: { P: 'one', Q: 'two' } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.equal(res.exitCode, 0);
+  assert.deepEqual(state.calls, ['echo i=P', 'echo i=Q']);
+});
+
+test('for: no KEY is injected (3.54 oracle: {{.KEY}} renders empty)', async () => {
+  const { spawn, state } = makeSpawn(scriptBehavior);
+  const { sink } = quietSink();
+  await run({
+    taskfile: tf({ a: { cmds: [{ cmd: 'echo [{{.KEY}}]', for: { var: 'L' } }] } }, { vars: { L: ['x'] } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.deepEqual(state.calls, ['echo []']);
+});
+
 test('vars: layers — task beats CLI; CLI reaches a task without its var', async () => {
   const { spawn, state } = makeSpawn((script) => (script.startsWith('echo') ? { out: script + '\n' } : undefined));
   const { sink } = quietSink();

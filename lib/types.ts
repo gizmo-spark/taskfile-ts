@@ -20,7 +20,7 @@ export type Step = {
   ignoreError?: boolean;
   platforms?: string[];              // ['linux/amd64', …] — mismatch ⇒ silent skip (success)
   if?: string;                       // shell template: exit≠0 ⇒ silent skip (success)
-  for?: { var: string };             // expanded at COMPILE time (DIF #18)
+  for?: ForSpec;                     // expanded per-invocation at COMPILE/DISPATCH time (DIF #18); 3.54 oracle: as: replaces ITEM, no KEY, matrix → {{.ITEM.K}}
   timeout?: number;                  // ms — kind 'timeout' (exit 124)
   echo?: string;                     // already-resolved LogCmd (what gets printed; may differ from the real cmd)
 };
@@ -64,6 +64,8 @@ export type RawTask = Omit<Task, 'deps' | 'cmds'> & { deps?: RawDep[]; cmds?: St
 
 /** literal value | sh: dynamic (cache per string, phase 1 lite) | ref: object (phase 2: no clear support) */
 export type RawVar = string | number | boolean | unknown[] | { sh: string } | { value: unknown } | Record<string, unknown>;
+export type ForSpec = { var?: string; split?: string; as?: string; matrix?: Record<string, unknown[]> } | unknown[];
+
 export type VarValue = string | number | boolean | unknown[] | Record<string, unknown>;
 
 // ── Taskfile ─────────────────────────────────────────────────────────────────

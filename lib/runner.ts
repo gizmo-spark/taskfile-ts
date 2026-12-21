@@ -2,7 +2,8 @@
  * Runner: engine facade. Composes spec + targets + options → scheduler → report.
  * A CLI front-end only builds `RunOptions` and formats the result.
  */
-import { builtinDriver, createDriverRegistry, defaultBuiltins, shellDriver } from './drivers.ts';
+import { createDriverRegistry } from './drivers.ts';
+import { createExtensions } from './extensions.ts';
 import { assertNoStaticCycles, buildGraph } from './graph.ts';
 import { runFrames } from './interpreter/loop.ts';
 import { findTaskfile } from './find.ts';
@@ -48,7 +49,8 @@ export type RunOptions = {
   spawn?: SpawnFn;
   fs?: typeof import('node:fs');
   drivers?: Record<string, Driver>;       // extension: extra drivers over the base registry
-  builtins?: BuiltinTable;                // extension: own builtins table
+  builtins?: BuiltinTable;                // alias of extensions.builtins
+  extensions?: Partial<import('./extensions.ts').Extensions>;  // ADR-023: register without editing core                // extension: own builtins table
   dry?: boolean;
   strictVars?: boolean;
   failfast?: boolean;
@@ -91,14 +93,16 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     taskfile = { ...taskfile, env: { ...loadDotenv(taskfile.dotenv), ...taskfile.env } };
   }
 
-  let shell = shellDriver;
+  const ext = createExtensions(opts.extensions);
+  let shell = ext.drivers.shell;
   if (taskfile.shell === 'tssh') {
     const { createTsshDriver } = await import('./drivers/tssh.ts');
     shell = await createTsshDriver();
   }
   const registry = createDriverRegistry({
-    shell,
-    builtin: builtinDriver(opts.builtins ?? defaultBuiltins()),
+    ...ext.drivers,
+    shell: shell ?? ext.drivers.shell!,
+    builtin: ext.drivers.builtin!,
     ...(opts.drivers ?? {}),
   });
 
@@ -130,7 +134,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     fs: opts.fs,
   };
 
-  const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks });
+  const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks, strategies: ext.strategies, varForms: ext.varForms() });
   let exitCode = 0;
   for (const outcome of report.invocations ?? report.outcomes.values()) {   // B6: invocation order
     if (outcome.status === 'failed') {

@@ -73,3 +73,15 @@ Before adding a feature, answer: *which real DSL (e2e, e2e-v2, terraformer, runb
 If the answer is "future flexibility", it goes to TODO.md, not to the core. The core stays a boring
 host: scheduling, leases, dedup, cancellation and typed results are closed vocabulary; grammars,
 drivers, captures and reports are the dynamic plane (see research/ESPECIFICACION.md §K).
+
+## ADR-023 registration points (where to add things without editing core)
+
+| You want to add… | Register in |
+|---|---|
+| a new `vars:` shape | `lib/extensions.ts` → `varForms` (or caller-side `RunOptions.extensions.varForms`) |
+| a new node kind / control-flow | `lib/extensions.ts` → `strategies` + a node type in `interpreter/nodes.ts` |
+| a new executor | `extensions.ts` → `drivers` (external callers: `RunOptions.drivers`) |
+| a new JS primitive | `extensions.ts` → `builtins` |
+
+Algorithmic files (compile/validate/strategies/loop) must keep consuming registries; do not add
+`if (kind === …)` knowledge there. Tests: every new registration point needs one caller-side IoC test.

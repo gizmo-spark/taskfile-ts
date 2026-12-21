@@ -32,6 +32,8 @@ export type FramesOpts = {
   /** ⚙️ structured traces of the loop (web/sim, future hook bus). Synchronous, no I/O. */
   trace?: (ev: TraceEvent) => void;
   hooks?: Record<string, (ev: TraceEvent) => void>;
+  varForms?: import('../compile.ts').VarForm[];
+  strategies?: Record<string, { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }>;
 };
 
 export type TraceEvent =
@@ -61,8 +63,11 @@ class Semaphore {
 }
 
 const doneResult = (): NodeResult => ({ status: 'done', exitCode: 0 });
+type StrategyMap = Record<string, { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }>;
 
 class Engine {
+  private strategies: StrategyMap;
+  private strategy(f: Frame) { return this.strategies[f.node.kind]; }
   private t0 = Date.now();
   private trace(ev: TraceEvent): void {
     try { this.opts.trace?.(ev); } catch { /* a trace never breaks a run */ }
@@ -89,10 +94,11 @@ class Engine {
   constructor(targets: Dep[], opts: FramesOpts) {
     this.targets = targets;
     this.opts = opts;
+    this.strategies = opts.strategies ?? STRATEGIES;
     this.sem = new Semaphore(opts.concurrency ?? 0);
     this.ctx = {
       taskfile: opts.taskfile, platform: opts.platform, spawn: opts.spawn,
-      shCache: new Map(), dry: opts.dry, strictVars: Boolean(opts.strictVars), secretNames: new Set(),
+      shCache: new Map(), dry: opts.dry, strictVars: Boolean(opts.strictVars), secretNames: new Set(), varForms: opts.varForms,
       rootDir: opts.rootDir, specialsBase: opts.specialsBase,
     };
   }

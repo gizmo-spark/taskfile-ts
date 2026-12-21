@@ -32,7 +32,7 @@ test("frames/B3: an engine error in the child is NOT muzzled by the parent's ign
   const { sink } = collectSink();
   const r = await run({
     taskfile: tf({ a: { cmds: [{ task: 'b', ignore_error: true }] }, b: { cmds: [{ builtin: 'nonexistent' }] } }),
-    tokens: ['a'], sink, spawn,
+    tokens: ['a'], sink: collectSink().sink, spawn,
   });
   assert.equal(r.exitCode, 1);
 });
@@ -63,7 +63,7 @@ test('frames: lazy for: — the scheduler iterates without cloning the plan', as
   const { sink } = collectSink();
   await run({
     taskfile: tf({ a: { cmds: [{ cmd: 'echo i={{.ITEM}}', for: { var: 'S' } }] } }, { vars: { S: ['x', 'y'] } }),
-    tokens: ['a'], sink, spawn,
+    tokens: ['a'], sink: collectSink().sink, spawn,
   });
   assert.deepEqual(state.calls, ['echo i=x', 'echo i=y']);
 });
@@ -117,7 +117,7 @@ test('A3 hooks: observational — they receive everything, cannot break nor alte
   const { sink } = collectSink();
   const seen: string[] = [];
   const r = await run({
-    taskfile: tf({ a: { cmds: ['echo one', 'echo two'] } }), tokens: ['a'], sink, spawn,
+    taskfile: tf({ a: { cmds: ['echo one', 'echo two'] } }), tokens: ['a'], sink: collectSink().sink, spawn,
     hooks: {
       spawn: (e) => { seen.push(`spawn:${(e as { label?: string }).label ?? ''}`); throw new Error('broken hook'); },
       finish: (e) => { seen.push(`finish:${(e as { status?: string }).status ?? ''}`); },
@@ -161,4 +161,21 @@ test('ADR-022 tssh: shell: tssh runs pipelines in-process (no bash spawn)', asyn
   void state;
   assert.equal(r.exitCode, 0, JSON.stringify([...r.report.outcomes.values()]));
   assert.ok(lines.some((l) => l.includes('alpha')), lines.join('\n'));
+});
+
+test('ADR-023 IoC: new var form registered via RunOptions.extensions without core edits', async () => {
+  const { spawn, state } = makeSpawn(scriptBehavior);
+  const r = await run({
+    taskfile: tf({ a: { vars: { UP: { upper: 'hola' } }, cmds: ['echo {{.UP}}'] } }),
+    tokens: ['a'], sink: collectSink().sink, spawn,
+    extensions: {
+      varForms: () => [{
+        id: 'upper',
+        when: (r2: unknown) => !!r2 && typeof r2 === 'object' && 'upper' in (r2 as object),
+        handle: async (r2: unknown) => String((r2 as { upper: string }).upper).toUpperCase(),
+      }],
+    },
+  });
+  void state;
+  assert.equal(r.exitCode, 0);
 });

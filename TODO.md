@@ -5,7 +5,7 @@
 |---|---|---|---|
 | 1 | status + sources/generates + .task/checksum | NEW registry: fingerprinters (manifest-level, per task) consumed in task pre() | extensions.ts (+new registry), lib/fingerprint.ts (new), nodes.ts (field) |
 | 2 | run: when_changed (faithful plan-hash) | depends on #1 (same hasher) | fingerprint.ts |
-| 3 | for: split / as / matrix | var form `list` + expand read `for:` options — ZERO registry, pure parse | validate.ts, nodes.ts expand |
+| 3 | ✅ DONE 2026-12-21: for split/as/matrix/literal faithful to probed 3.54 oracle (KEY dropped; matrix via {{.ITEM.K}}); conformance 86→90% | — | — |
 | 4 | output: prefixed/group (WrapWriter ⚙️) | registry of writers: sink built from ext.writers[style] | extensions.ts (+writers), lib/writers.ts (new) |
 | 5 | defer: EXIT_CODE + fresh signal | task strategy already holds deferred[]; add EXIT_CODE special at close | strategies.ts goDeferred |
 | 6 | prompt: / interactive | new driver `prompt` in ext.drivers (drivers ARE the registry) | extensions.ts + builtins |

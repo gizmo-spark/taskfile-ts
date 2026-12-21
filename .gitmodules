@@ -1,0 +1,3 @@
+[submodule "deps/ts-sh"]
+	path = deps/ts-sh
+	url = https://github.com/gizmo-spark/ts-sh.git

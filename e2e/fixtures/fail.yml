@@ -1,7 +1,7 @@
 version: '3'
 tasks:
   boom:
-    desc: falla siempre (regresión de exit code 1)
+    desc: always fails (exit code 1 regression)
     cmds:
       - echo "voy a fallar"
       - exit 3

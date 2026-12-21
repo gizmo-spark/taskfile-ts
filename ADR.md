@@ -1,48 +1,48 @@
-# ADR — taskrunner (decisiones de arquitectura)
+# ADR — taskrunner (architecture decisions)
 
-Formato: número · decisión · por qué · consecuencias. Una decisión = una entrada; nada de prosa.
-📄 = concepto del YAML/DSL (lo que escribe el usuario) · ⚙️ = concepto del motor (lo que hace el engine)
+Format: number · decision · why · consequences. One decision = one entry; no prose.
+📄 = YAML/DSL concept (what the user writes) · ⚙️ = engine concept (what the engine does)
 
-- **ADR-001 Port del core de go-task en Node/TS, cero deps de runtime.** go-task no tiene SDK Node y la política del ecosistema es minimizar dependencias. → Somos compatibles con el FORMATO Taskfile; el binario `task` solo se usa como golden opcional, nunca como dependencia.
+- **ADR-001 Port of the go-task core in Node/TS, zero runtime deps.** go-task has no Node SDK and the ecosystem policy is to minimize dependencies. → We are compatible with the Taskfile FORMAT; the `task` binary is only used as an optional golden, never as a dependency.
 
-- **ADR-002 TS erasable-only (sin enum/namespace), estricto.** Node ≥22.18 borra tipos al vuelo (addon corre sin build) y `bun compile --aot` usa los tipos para generar machine code. → mismo código en Node, bun y tests; prohibido sintaxis no-borrable (lint lo vigila).
+- **ADR-002 TS erasable-only (no enum/namespace), strict.** Node ≥22.18 erases types on the fly (the addon runs without a build) and `bun compile --aot` uses the types to generate machine code. → same code in Node, bun and tests; non-erasable syntax is forbidden (lint enforces it).
 
-- **ADR-003 Dialecto = superset declarable.** 🖥 `builtin:`, `--strict-vars`, `onError: warn`, `default:` en raíz: nunca colisionan con un Taskfile estándar; lo no-portado da warn+ignore, lo desconocido error duro (3 tiers contra `research/taskfile-schema.json`). → compatibilidad auditable; el riesgo de "otro runner" se controla con golden tests.
+- **ADR-003 Dialect = declarable superset.** 🖥 `builtin:`, `--strict-vars`, `onError: warn`, `default:` at root: they never collide with a standard Taskfile; unported features warn+ignore, unknown ones hard-error (3 tiers against `research/taskfile-schema.json`). → auditable compatibility; the "yet another runner" risk is controlled with golden tests.
 
-- **ADR-004 Driver = único punto con efectos.** 🖥 `step.driver` ⚙️ + registry; contract `(step, ctx) → {ok|kind: exit|timeout|engine}`. `ignore_error` ⚙️ solo mordaza exit/timeout, jamás engine (DIF-21). → un executor nuevo (sandbox) no toca el motor.
+- **ADR-004 Driver = single point with effects.** 🖥 `step.driver` ⚙️ + registry; contract `(step, ctx) → {ok|kind: exit|timeout|engine}`. `ignore_error` ⚙️ only silences exit/timeout, never engine (DIF-21). → a new executor (sandbox) does not touch the engine.
 
-- **ADR-005 Semántica de fallo = la de Task, no la intuitiva.** ⚙️ Default sin `failfast`: los hermanos en vuelo terminan; errores se unen en orden de DECLARACIÓN (no llegada). Ctrl-C 1ª/2ª señal no cancela (defer debe poder correr). → antiintuitivo pero golden-compat; `--failfast` es el modo agresivo.
+- **ADR-005 Failure semantics = Task's, not the intuitive one.** ⚙️ Default without `failfast`: siblings in flight finish; errors are joined in DECLARATION order (not arrival). Ctrl-C 1st/2nd signal does not cancel (defer must be able to run). → counterintuitive but golden-compatible; `--failfast` is the aggressive mode.
 
-- **ADR-006 Dedup ⚙️ según `run:` 🖥, no según identidad de vars.** `always` sin dedup · `once` por nombre (¡ignora vars!) · `when_changed` hash del plan. Implementado con dueños/joiners ⚙️ (dueño ejecuta, joiners heredan resultado). → TaskId con vars sirve para output/estado nuestro; NO confunde identidad con dedup.
+- **ADR-006 Dedup ⚙️ according to `run:` 🖥, not according to var identity.** `always` no dedup · `once` by name (it ignores vars!) · `when_changed` hash of the plan. Implemented with owners/joiners ⚙️ (the owner executes, joiners inherit the result). → TaskId with vars serves our own output/state; it does NOT confuse identity with dedup.
 
-- **ADR-007 Núcleo v4: IR composite + visitor de estrategias + loop de frames.** ⚙️ Nodos `task|seq|parallel|expand|guard|call|effect` con Source; una estrategia por kind despachada por LOOKUP (prohibido switch — lint `tr-registry-dispatch`); las estrategias solo devuelven comandos de un set cerrado (spawn/join/schedule/echo/finish). Invariantes del core: lease solo en spawn ⚙️ (B1), wait-graph con ciclos (B2), kind intacto (B3), dry sin efectos (B4), cache de `sh:` por promesa (B5), reporte por invocación (B6). → +403 líneas hoy; la apuesta: features futuras = nodo+estrategia sin tocar el loop (se mide en el plugin e2e).
+- **ADR-007 Core v4: composite IR + strategy visitor + frame loop.** ⚙️ Nodes `task|seq|parallel|expand|guard|call|effect` with Source; one strategy per kind dispatched by LOOKUP (switch forbidden — lint `tr-registry-dispatch`); strategies only return commands from a closed set (spawn/join/schedule/echo/finish). Core invariants: lease only on spawn ⚙️ (B1), wait-graph with cycles (B2), kind intact (B3), dry without effects (B4), `sh:` cache per promise (B5), per-invocation reporting (B6). → +403 lines today; the bet: future features = node+strategy without touching the loop (measured in the plugin e2e).
 
-- **ADR-008 task-ref es control ⚙️, no driver.** 🖥 `- task: x` baja a nodo `call` y el motor lo resuelve (dedup/cancelación/dry correctos). → el driver `task-ref` clásico fue borrado junto al scheduler v3 (sin consumidores).
+- **ADR-008 task-ref is control ⚙️, not a driver.** 🖥 `- task: x` lowers to a `call` node and the engine resolves it (correct dedup/cancellation/dry). → the classic `task-ref` driver was deleted along with the v3 scheduler (no consumers).
 
-- **ADR-009 Capas de vars secuenciales y vars≠env.** 🖥 `K=V` de CLI entra en capa taskfile (por debajo de `vars:` de la task); cada capa se render sobre la anterior → el patrón `N: '{{.N | default 20}}'` ve el valor exterior (descubierto dogfoodeando el Taskfile real). Las vars jamás se exportan al entorno del hijo (DIF-10); env mergea sin pisar claves existentes.
+- **ADR-009 Sequential var layers and vars≠env.** 🖥 CLI `K=V` enters the taskfile layer (below the task's `vars:`); each layer renders over the previous one → the pattern `N: '{{.N | default 20}}'` sees the outer value (discovered dogfooding the real Taskfile). Vars are never exported to the child environment (DIF-10); env merges without overwriting existing keys.
 
-- **ADR-010 Sprig-lite: subset declarado.** ⚙️ Template `{{.A.B}}`, `| default`, `{{if}}/{{else}}/{{not}}`; expresión desconocida = error claro ("no portada"). Undefined → `''` (compat), `--strict-vars` = modo estricto del dialecto.
+- **ADR-010 Sprig-lite: declared subset.** ⚙️ Template `{{.A.B}}`, `| default`, `{{if}}/{{else}}/{{not}}`; unknown expression = clear error ("not ported"). Undefined → `''` (compat), `--strict-vars` = strict mode of the dialect.
 
-- **ADR-017 Hooks del loop = observacionales.** ⚙️ opts.hooks por tipo de evento sobre el emitter único del trace (frame/spawn/spawnDone/join/joinDone/echo/finish); retorno ignorado, handler que lanza = warn. Lo que cambia resultados va por puertas legítimas (driver/nodo), jamás por hook. → destraba telemetría de recetas sin riesgo golden.
+- **ADR-017 Loop hooks = observational.** ⚙️ opts.hooks per event type on the trace's single emitter (frame/spawn/spawnDone/join/joinDone/echo/finish); return value ignored, a throwing handler = warn. What changes results goes through legitimate gates (driver/node), never through a hook. → unblocks recipe telemetry without golden risk.
 
-- **ADR-011 Plugins: declarados en el spec, sin magia.** 🖥 `plugins: [./x.ts]` (orden = orden de carga; `task plugins` los lista con sha256). Diferido hasta segundo consumidor real (regla de tres): primero `createEngine({plugins})` como librería; la gramática nueva (lowering ⚙️) se abre ANTES que la ejecución de nodos públicos. → "simple y dinámico": plano dinámico = gramática/efectos/datos; plano cerrado = agenda/leases/dedup/cancelación.
+- **ADR-011 Plugins: declared in the spec, no magic.** 🖥 `plugins: [./x.ts]` (order = load order; `task plugins` lists them with sha256). Deferred until a second real consumer (rule of three): first `createEngine({plugins})` as a library; the new grammar (lowering ⚙️) opens BEFORE public node execution. → "simple and dynamic": dynamic plane = grammar/effects/data; closed plane = scheduling/leases/dedup/cancellation.
 
-- **ADR-012 El e2e legacy es plugin, no base.** El runner e2e del backend (2400 líneas sin IR) entra como: puente `shell` hoy → `e2ePlugin` (drivers + lowering de su spec) después. Las tandas (semántica propia: tanda completa → publica en orden → bloquea solo descendientes) se modelan como UN nodo de agenda acotado si el IR cerrado no las expresa; no DAG global ni dispatcher programable. Camino descartado: que e2e ejecute taskfiles al revés (heredaría spaghetti y perdería el golden).
+- **ADR-012 The legacy e2e is a plugin, not the base.** The backend's e2e runner (2400 lines without IR) enters as: `shell` bridge today → `e2ePlugin` (drivers + lowering of its spec) later. The batches (own semantics: complete batch → publishes in order → blocks only descendants) are modeled as ONE bounded scheduling node if the closed IR cannot express them; no global DAG nor programmable dispatcher. Rejected path: e2e running taskfiles the other way around (it would inherit spaghetti and lose the golden).
 
-- **ADR-013 Norte: VM de DSLs de operación.** Cualquier lenguaje de operación del equipo (e2e v2, terraformer in-house, runbooks) = frontend + paquete de efectos sobre el mismo core. Nota: el terraformer pide casi exactamente la fase 2 de compat Task (`status/sources/dry`). → referee de features: "¿qué DSL real lo necesita hoy?" (AGENTS.md).
+- **ADR-013 North star: VM of operation DSLs.** Any operation language of the team (e2e v2, in-house terraformer, runbooks) = frontend + effect package over the same core. Note: the terraformer asks for almost exactly phase 2 of Task compat (`status/sources/dry`). → feature referee: "which real DSL needs it today?" (AGENTS.md).
 
-- **ADR-014 Lint de recetas con el addon lint del CLI host (--resources).** Las reglas del AGENTS son datos versionables: `lint/{profiles,rules}` (lib puro sin consola, sin cloud SDKs, sin switch en interpreter, erasable-only). → el linter casi-unused del ecosistema ganó su caso de uso; el linter de recetas es externo; este repo solo publica sus perfiles en `lint/`.
+- **ADR-014 Recipe lint with the host CLI's lint addon (--resources).** The AGENTS rules are versionable data: `lint/{profiles,rules}` (pure lib without console, without cloud SDKs, without switch in interpreter, erasable-only). → the almost-unused linter of the ecosystem gained its use case; the recipe linter is external; this repo only publishes its profiles in `lint/`.
 
-- **ADR-015 Estado en `.task/` del repo (fase 2), no `~/.taskfile-ts/state/`.** Compatible con go-task (mismo algoritmo de checksum si se desea), visible en gitignore, borrable a mano. El taskstate personal queda solo para el dialecto de recetas.
+- **ADR-015 State in the repo's `.task/` (phase 2), not `~/.taskfile-ts/state/`.** Compatible with go-task (same checksum algorithm if desired), visible in gitignore, manually deletable. The personal taskstate remains only for the recipe dialect.
 
-- **ADR-016 Bun `--aot` como target secundario de fase 3.** `bun compile` emite machine code usando los tipos; medido ≥ Go en spawns (nuestro workload). Builds por plataforma en CI. → el binario `taskrun` es consecuencia del diseño TS, no un rediseño.
+- **ADR-016 Bun `--aot` as secondary target of phase 3.** `bun compile` emits machine code using the types; measured ≥ Go in spawns (our workload). Per-platform builds in CI. → the `taskrun` binary is a consequence of the TS design, not a redesign.
 
-- **ADR-018 Salida CLI = interleaved raw + banda simbólica (golden 10/10).** ⚙ stdout del hijo va RAW al stdout (el prefijo `[tarea]` solo en logs stderr; estilo `prefixed` coloreado = fase 2). Fallo de ejecución → exit **201** por default (banda simbólica de go-task); `-x` pasa el status real. Gate canónico: `tools/golden.mjs` compara stdout+exit contra el binario `task` en 10 casos (vars, capas, K=V, for, deps, once, ignore_error, platforms, ref, fallo) y vive en `taskrun` (root Taskfile).
+- **ADR-018 CLI output = interleaved raw + symbolic band (golden 10/10).** ⚙ The child's stdout goes RAW to stdout (the `[task]` prefix only in stderr logs; colored `prefixed` style = phase 2). Execution failure → exit **201** by default (go-task's symbolic band); `-x` passes the real status. Canonical gate: `tools/golden.mjs` compares stdout+exit against the `task` binary in 10 cases (vars, layers, K=V, for, deps, once, ignore_error, platforms, ref, failure) and lives in `taskrun` (root Taskfile).
 
-- **ADR-019 Portabilidad de runtime Node+Bun sin ifs.** ⚙️ El motor usa solo APIs que Bun implementa (node:child_process/fs/path, AbortSignal, timers) y el ÚNICO anclaje de tipos (`NodeJS.ProcessEnv`) se movió a `lib/platform.ts` (`ProcEnv`, `detectRuntime()`). Verificado: `bun bin/taskrun`, `bun tools/selfhost.mjs` y `bun test` 58/58. Si un runtime diverge, el gap se aísla en platform.ts, prohibido en drivers/loop. → Bun además deja abierta la puerta AOT (ADR-016) sin cambio de código.
+- **ADR-019 Node+Bun runtime portability without ifs.** ⚙️ The engine only uses APIs that Bun implements (node:child_process/fs/path, AbortSignal, timers) and the ONLY type anchor (`NodeJS.ProcessEnv`) was moved to `lib/platform.ts` (`ProcEnv`, `detectRuntime()`). Verified: `bun bin/taskrun`, `bun tools/selfhost.mjs` and `bun test` 58/58. If a runtime diverges, the gap is isolated in platform.ts, forbidden in drivers/loop. → Bun additionally leaves the AOT door open (ADR-016) without code changes.
 
-## Preguntas abiertas (con nombre para el chat)
+## Open questions (with a name for the chat)
 
-- Q1 ¿`once` ⚙️ dedup por nombre (como Task) o por nombre+vars en RECETAS? (posible flag del dialecto)
-- Q2 ¿`strict-vars` 🖥 default on cuando el file declara `dialect: local`?
-- Q3 Nombre del command final: `task` (choca con go-task si conviven) vs `taskrun`.
+- Q1 Does `once` ⚙️ dedup by name (like Task) or by name+vars in RECIPES? (possible dialect flag)
+- Q2 Should `strict-vars` 🖥 default to on when the file declares `dialect: local`?
+- Q3 Name of the final command: `task` (clashes with go-task if they coexist) vs `taskrun`.

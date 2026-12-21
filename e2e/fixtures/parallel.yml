@@ -3,10 +3,10 @@ vars:
   OUT: '{{.TASKFILE_DIR}}/../out'
 tasks:
   all:
-    desc: dos deps paralelas que escriben marcadores (se corren a sí mismo con el port)
+    desc: two parallel deps that write markers (runs against the port itself)
     deps: [pa, pb]
     cmds:
-      - test -f "{{.OUT}}/pa.txt" && test -f "{{.OUT}}/pb.txt" && echo "ambas deps terminaron"
+      - test -f "{{.OUT}}/pa.txt" && test -f "{{.OUT}}/pb.txt" && echo "both deps finished"
   pa:
     cmds:
       - sleep 0.1

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * taskrun — CLI standalone del port Taskfile→TS. Cara 1 de este repo (la otra es el addon
- * del CLI host en plugins/). No importa nada del ecosistema: resuelve `yaml` desde sus node_modules (única dep).
+ * taskrun — standalone CLI of the Taskfile→TS port. Face 1 of this repo (the other is the addon
+ * of the host CLI in plugins/). It imports nothing from the ecosystem: it resolves `yaml` from its own node_modules (sole dep).
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 function motor() { return Promise.resolve(motorLib); }
 
 async function yamlParse() {
-  return (await import('yaml')).parse;   // ÚNICA dependencia declarada del runtime
+  return (await import('yaml')).parse;   // the only declared runtime dependency
 }
 
 const COLORS = ['\x1b[36m', '\x1b[35m', '\x1b[33m', '\x1b[32m', '\x1b[34m', '\x1b[96m'];
@@ -29,19 +29,19 @@ function makeSink() {
   };
 }
 
-const USAGE = `taskrun — port de Taskfile a TypeScript (CLI standalone)
+const USAGE = `taskrun — Taskfile port to TypeScript (standalone CLI)
 
-uso: taskrun [targets... K=V] [-- args]   (forma go-task)
-     --file <path>   taskfile explícito        --dir <raíz>     búsqueda hacia arriba
-     --dry           sin efectos               --json           informe estructurado
-     --parallel      targets CLI en paralelo   --concurrency N  tope global
-     --failfast      cancelar en vez de dejar terminar a los hermanos
-     --strict-vars   vars undefined = error (dialecto)
-     --silent / --silent-task T / -x (exit code real)
-     taskrun list [t]        tasks con desc (no corre sh:)
-     taskrun explain <t>     plan ⚙️ del árbol de nodos
-     taskrun builtins        primitivas JS del driver builtin
-     requiere Node >= 22.18 (type-stripping)`;
+usage: taskrun [targets... K=V] [-- args]   (go-task shape)
+     --file <path>   explicit taskfile       --dir <root>     upward search
+     --dry           no effects              --json           structured report
+     --parallel      CLI targets in parallel --concurrency N  global cap
+     --failfast      cancel instead of letting siblings finish
+     --strict-vars   undefined vars = error (dialect)
+     --silent / --silent-task T / -x (real exit code)
+     taskrun list [t]        tasks with desc (does not run sh:)
+     taskrun explain <t>     ⚙️ plan of the node tree
+     taskrun builtins        JS primitives of the builtin driver
+     requires Node >= 22.18 (type-stripping)`;
 
 const MIN = [22, 18];
 function nodeTooOld() {
@@ -53,7 +53,7 @@ function split(argv) {
   const flags = {}; const tokens = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--') { tokens.push(...argv.slice(i)); break; }   // -- y todo lo que sigue: CLI_ARGS
+    if (a === '--') { tokens.push(...argv.slice(i)); break; }   // -- and everything after it: CLI_ARGS
     else if (a === '-h' || a === '--help') { flags.help = true; }
     else if (a === '-x' || a === '--exit-code') flags.exitCode = true;
     else if (a.startsWith('--')) {
@@ -65,23 +65,32 @@ function split(argv) {
 }
 
 async function main() {
-  if (nodeTooOld()) { console.error(`taskrun requiere Node >= ${MIN.join('.')} (type-stripping) o Bun; este es ${process.version}`); process.exit(2); }
+  if (nodeTooOld()) { console.error(`taskrun requires Node >= ${MIN.join('.')} (type-stripping) or Bun; this one is ${process.version}`); process.exit(2); }
   const argv = process.argv.slice(2);
   const m = await motor();
   const { flags, tokens } = split(argv);
-  const SUBS = ['list', 'explain', 'builtins', 'version'];
+  const SUBS = ['list', 'explain', 'builtins', 'lint', 'version'];
   const sub = flags._sub ?? (SUBS.includes(tokens[0]) ? tokens.shift() : undefined);
   if (flags.version || sub === 'version' || argv[0] === '-v') { console.log(`taskrun ${m.version ?? '0.1.0'} (taskfile-ts port)`); return; }
   if (flags.help || (argv.length === 0 && sub === undefined && tokens.length === 0)) { console.log(USAGE); return; }
   const fsMod = await import('node:fs');
   const parse = await yamlParse();
 
+  if (sub === 'lint') {
+    const { lintProject } = await import('../lib/lint.ts');
+    const profile = tokens[0] ?? 'taskrunner';
+    const res = lintProject(flags.dir ?? process.cwd(), { profileId: profile, recipesDir: flags.recipes ?? 'lint', parse });
+    for (const v of res.violations) process.stdout.write(`${v.severity.toUpperCase()} ${v.file}:${v.line}:${v.column} [${v.code}] ${v.message}\n`);
+    console.log(`lint: ${res.summary.errors} error(s), ${res.summary.warnings} warning(s), ${res.summary.total} violation(s)`);
+    process.exitCode = res.status === 'fail' ? 201 : 0;
+    return;
+  }
   if (sub === 'builtins') {
     for (const [name, b] of Object.entries(m.defaultBuiltins())) process.stdout.write(`!${name.padEnd(8)} ${b.doc}\n`);
     return;
   }
   const found = m.findTaskfile(flags.file, flags.dir ?? process.cwd());
-  if (!found) { console.error('no encontré Taskfile.yml/.yaml (probá --file)'); process.exit(2); }
+  if (!found) { console.error('no Taskfile.yml/.yaml found (try --file)'); process.exit(2); }
   if (sub === 'list') {
     const tf = m.loadFromText(found.text, parse, found.path);
     for (const w of m.takeWarnings()) console.error(`taskrun ⚠ ${w}`);
@@ -104,7 +113,7 @@ async function main() {
     silent: Boolean(flags.silent), silentTasks: flags.silentTask ? [flags.silentTask] : [], exitCodePassthrough: Boolean(flags.exitCode),
   });
   for (const outcome of res.report.outcomes.values()) {
-    if (outcome.status === 'failed' && !flags.json) console.error(`taskrun ✘ ${outcome.name}: ${outcome.error?.message ?? 'fallo'}`);
+    if (outcome.status === 'failed' && !flags.json) console.error(`taskrun ✘ ${outcome.name}: ${outcome.error?.message ?? 'failure'}`);
   }
   if (flags.json) process.stdout.write(JSON.stringify({ outcomes: [...res.report.outcomes.values()], exitCode: res.exitCode }, null, 2) + '\n');
   process.exitCode = res.exitCode === 1 && res.report.failed && !flags.exitCode ? 201 : res.exitCode;

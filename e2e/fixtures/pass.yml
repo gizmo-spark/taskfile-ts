@@ -1,6 +1,6 @@
 version: '3'
 tasks:
   ok:
-    desc: pasa siempre (baseline de exit code 0)
+    desc: always passes (exit code 0 baseline)
     cmds:
       - echo "pass fixture"

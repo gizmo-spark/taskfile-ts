@@ -1,6 +1,6 @@
-# Taskfile.burn.yml — burner de TODOs con trabajadores pi headless.
-# El orquestador es NUESTRO runner: taskrun --file Taskfile.burn.yml burn [MAX=n] [ITEM="..."]
-# Cada iteración: snapshot → pi -p (un solo ítem) → gate → commit del worker O reset duro.
+# Taskfile.burn.yml — TODO burner with pi headless workers.
+# The orchestrator is OUR runner: taskrun --file Taskfile.burn.yml burn [MAX=n] [ITEM="..."]
+# Each iteration: snapshot → pi -p (a single item) → gate → worker commit OR hard reset.
 version: '3'
 
 vars:
@@ -12,47 +12,47 @@ vars:
 
 tasks:
   burn:
-    desc: quemar TODOs 🖥 con workers pi hasta vaciar (tope MAX, default 3)
+    desc: burn TODOs 🖥 with pi workers until emptied (cap MAX, default 3)
     cmds:
       - |
         n=0
         while :; do
           rest=$(grep -c '^[[:space:]]*- \[ \]' "{{.ROOT}}/TODO.md" || true)
-          echo "== restantes: $rest | iteración $n/{{.MAX}}"
-          [ "$rest" -eq 0 ] && echo "TODO.md vacío 🎉" && break
-          [ "$n" -ge {{.MAX}} ] && echo "tope MAX alcanzado" && break
+          echo "== remaining: $rest | iteration $n/{{.MAX}}"
+          [ "$rest" -eq 0 ] && echo "TODO.md empty 🎉" && break
+          [ "$n" -ge {{.MAX}} ] && echo "MAX cap reached" && break
           n=$((n+1))
-          {{.CLI}} task --file "{{.ROOT}}/Taskfile.burn.yml" burn-one MODEL="{{.MODEL}}" ITEM="{{.ITEM}}" || echo "-- iteración $n falló, sigo --"
+          {{.CLI}} task --file "{{.ROOT}}/Taskfile.burn.yml" burn-one MODEL="{{.MODEL}}" ITEM="{{.ITEM}}" || echo "-- iteration $n failed, continuing --"
         done
 
   burn-one:
-    desc: un trabajador = un ítem del TODO, con gate y revert automático
+    desc: one worker = one TODO item, with gate and automatic revert
     timeout: '15m'
     vars:
       BASE: { sh: 'git -C "{{.TASKFILE_DIR}}" rev-parse HEAD' }
-      TAREA: '{{if .ITEM}}Implementá exactamente este ítem del TODO: {{.ITEM}}{{else}}Elegí el PRIMER ítem "- [ ]" de TODO.md{{end}}'
+      TAREA: '{{if .ITEM}}Implement exactly this TODO item: {{.ITEM}}{{else}}Pick the FIRST "- [ ]" item in TODO.md{{end}}'
     cmds:
       - |
         cd "{{.ROOT}}"
         echo "== snapshot {{.BASE}}"
         pi -p --approve --model "{{.MODEL}}" --no-session -n "burn-$(date +%s)" "
-        Estás en el repo taskfile-ts (directorio actual). Leé AGENTS.md (reglas: inglés en código, TDD,
-        sin switch en lib/interpreter, cero deps nuevas, gate obligatorio) y TODO.md.
-        {{.TAREA}} (SOLO ese ítem; nada de mejoras extra).
-        Gate para dar por hecho: 'node --test \"test/**/*.test.ts\"' + 'node tools/selfhost.mjs' ambas verdes.
-        Si pasás: marcá el ítem [x] en TODO.md con un comentario corto y hacé UN git commit (autores: usa -c user.name=pi-worker -c user.email=worker@local).
-        Si no podés pasar el gate: revertí tus cambios y explicá por qué en la última línea.
-        Última línea de tu respuesta: DONE <descripción> o BLOCKED <razón>."
+        You are in the taskfile-ts repo (current directory). Read AGENTS.md (rules: English in code, TDD,
+        no switch in lib/interpreter, zero new deps, mandatory gate) and TODO.md.
+        {{.TAREA}} (THAT item only; no extra improvements).
+        Gate to consider it done: 'node --test \"test/**/*.test.ts\"' + 'node tools/selfhost.mjs' both green.
+        If you pass: mark the item [x] in TODO.md with a short comment and make ONE git commit (authors: use -c user.name=pi-worker -c user.email=worker@local).
+        If you cannot pass the gate: revert your changes and explain why in the last line.
+        Last line of your answer: DONE <description> or BLOCKED <reason>."
       - |
         cd "{{.ROOT}}"
         if node --test "test/**/*.test.ts" >/tmp/burn-gate.log 2>&1 && node tools/selfhost.mjs >>/tmp/burn-gate.log 2>&1; then
           echo "== gate OK"
         else
-          echo "== gate roto → reset --hard {{.BASE}}"; git reset --hard "{{.BASE}}" >/dev/null; exit 1
+          echo "== gate broken → reset --hard {{.BASE}}"; git reset --hard "{{.BASE}}" >/dev/null; exit 1
         fi
 
   burn-status:
-    desc: qué queda y qué hicieron los workers
+    desc: what is left and what the workers did
     cmds:
-      - grep -c '^[[:space:]]*- \[ \]' TODO.md | xargs echo "ítems pendientes:"
+      - grep -c '^[[:space:]]*- \[ \]' TODO.md | xargs echo "pending items:"
       - "git log --oneline --author=pi-worker | head -5 | sed 's/^/  worker: /'"

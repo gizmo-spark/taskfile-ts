@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Golden: mismo Taskfile (subset compatible), mismo CLI-args, dos motores:
- *   - binario `task` (go-task 3.54)   - nuestro `taskrun`
- * Compara STDOUT de los hijos (orden normalizado) + exit code. No compara formato de eco
- * (prefijos distintos a propósito). Skips si `task` no está. Uso: node tools/golden.mjs
+ * Golden: same Taskfile (compatible subset), same CLI args, two engines:
+ *   - the `task` binary (go-task 3.54)   - our `taskrun`
+ * Compares STDOUT of the children (normalized order) + exit code. It does not compare echo format
+ * (different prefixes on purpose). Skips when `task` is absent. Usage: node tools/golden.mjs
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,8 +12,8 @@ import path from 'node:path';
 
 const CLI = process.env.TASKFILE_TS_BIN ?? path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'bin', 'taskrun');
 const TASK_BIN = spawnSync('task', ['--version'], { encoding: 'utf8' });
-if (TASK_BIN.status !== 0) { console.log('golden: binario task no disponible — skip'); process.exit(0); }
-if (spawnSync('node', [CLI, '--version'], { encoding: 'utf8' }).status !== 0) { console.log('golden: bin/taskrun no resuelto — skip'); process.exit(0); }
+if (TASK_BIN.status !== 0) { console.log('golden: task binary not available — skip'); process.exit(0); }
+if (spawnSync('node', [CLI, '--version'], { encoding: 'utf8' }).status !== 0) { console.log('golden: bin/taskrun not resolvable — skip'); process.exit(0); }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-'));
 fs.writeFileSync(path.join(dir, 'Taskfile.yml'), `version: '3'
@@ -66,17 +66,18 @@ tasks:
       - echo "luego-ref"
 `);
 
+// NOTE: the embedded Taskfile payloads below are data compared against go-task stdout — keep them byte-identical.
 const cases = [
-  { name: 'vars básicas 🖥', args: ['hola'], exit: 0 },
-  { name: 'K=V capa taskfile', args: ['hola', 'G=cli'], exit: 0 },
-  { name: 'task gana a CLI', args: ['capas', 'G=cli'], exit: 0 },
+  { name: 'basic vars 🖥', args: ['hola'], exit: 0 },
+  { name: 'K=V taskfile layer', args: ['hola', 'G=cli'], exit: 0 },
+  { name: 'task beats CLI', args: ['capas', 'G=cli'], exit: 0 },
   { name: 'for: ITEM', args: ['for-item'], exit: 0 },
-  { name: 'deps paralelas', args: ['padre'], exit: 0 },
-  { name: 'once dedup entre deps', args: ['duplicada'], exit: 0 },
+  { name: 'parallel deps', args: ['padre'], exit: 0 },
+  { name: 'once dedup between deps', args: ['duplicada'], exit: 0 },
   { name: 'ignore_error', args: ['con-error'], exit: 0 },
-  { name: 'exit code de fallo', args: ['falla'], exit: 201 },   // banda simbólica de go-task (-x da el real)
+  { name: 'failure exit code', args: ['falla'], exit: 201 },   // go-task's symbolic band (-x gives the real one)
   { name: 'platforms skip', args: ['saltada'], exit: 0 },
-  { name: 'task-ref como cmd', args: ['ref'], exit: 0 },
+  { name: 'task-ref as cmd', args: ['ref'], exit: 0 },
 ];
 
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -97,9 +98,9 @@ for (const c of cases) {
     fails++;
     console.log(`✘ ${c.name}`);
     if (!sameOrder) console.log(`   stdout go:   ${JSON.stringify(go.lines)}\n   stdout ours: ${JSON.stringify(ours.lines)}`);
-    if (!sameExit) console.log(`   exit go=${go.exit} ours=${ours.exit} esperado=${c.exit}`);
+    if (!sameExit) console.log(`   exit go=${go.exit} ours=${ours.exit} expected=${c.exit}`);
   }
 }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(fails ? `golden: ${fails} DIFF(s)` : 'golden: paridad total en las 10 casos');
+console.log(fails ? `golden: ${fails} DIFF(s)` : 'golden: total parity on the 10 cases');
 process.exit(fails ? 1 : 0);

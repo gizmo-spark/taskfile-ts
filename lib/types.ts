@@ -1,36 +1,36 @@
 /**
- * IR canónico del motor (espejo de DESIGN §3 / ESPECIFICACION A):
- *   Step = unidad ejecutable · Task = unidad referenciable · Taskfile = unidad distribuíble.
- * Regla: `lib/` no importa nada del CLI host ni de red. Efectos solo vía drivers, sink y DI.
- * Sintaxis: TypeScript erasable-only (sin enum/namespace) — corre con type-stripping de Node ≥22.18
- * y es insumo directo de un futuro `bun compile --aot`.
+ * Canonical IR of the engine (mirror of DESIGN §3 / ESPECIFICACION A):
+ *   Step = executable unit · Task = referenceable unit · Taskfile = distributable unit.
+ * Rule: `lib/` imports nothing from the host CLI nor from the network. Effects only via drivers, sink and DI.
+ * Syntax: erasable-only TypeScript (no enum/namespace) — runs with type-stripping of Node ≥22.18
+ * and is direct input for a future `bun compile --aot`.
  */
 
-// ── Pasos (unidad ejecutable) ────────────────────────────────────────────────
+// ── Steps (executable unit) ──────────────────────────────────────────────────
 
-/** Paso del IR ya normalizado. `driver` + campos opacos al core según el driver. */
+/** Already-normalized IR step. `driver` + fields opaque to the core per driver. */
 export type Step = {
   driver: string;                    // 'shell' | 'builtin' | 'task-ref' | …
-  /** args opacos al core; cada driver interpreta los suyos (shell: {cmd}) */
+  /** args opaque to the core; each driver interprets its own (shell: {cmd}) */
   args: Record<string, unknown>;
   dir?: string;
   env?: Record<string, string>;
   silent?: boolean;
-  /** ignorar SOLO errores de comando (kind exit/timeout); los de motor nunca (DIF #21) */
+  /** ignore ONLY command errors (kind exit/timeout); never engine ones (DIF #21) */
   ignoreError?: boolean;
-  platforms?: string[];              // ['linux/amd64', …] — mismatch ⇒ skip silencioso (success)
-  if?: string;                       // plantilla shell: exit≠0 ⇒ skip silencioso (success)
-  for?: { var: string };             // se expande en COMPILE (DIF #18)
+  platforms?: string[];              // ['linux/amd64', …] — mismatch ⇒ silent skip (success)
+  if?: string;                       // shell template: exit≠0 ⇒ silent skip (success)
+  for?: { var: string };             // expanded at COMPILE time (DIF #18)
   timeout?: number;                  // ms — kind 'timeout' (exit 124)
-  echo?: string;                     // LogCmd ya resuelto (qué se imprime; puede diferir del cmd real)
+  echo?: string;                     // already-resolved LogCmd (what gets printed; may differ from the real cmd)
 };
 
-/** Forma del spec YAML: string de shell, map con cmd, o referencia a otra task. */
+/** YAML spec shape: shell string, map with cmd, or reference to another task. */
 export type RawCmd = string | ({ task: string; vars?: Record<string, unknown> } & Record<string, unknown>) | ({ builtin: string; args?: Record<string, unknown> } & Record<string, unknown>);
 
 export type StepSugar = RawCmd | Step;
 
-// ── Tareas (unidad referenciable) ────────────────────────────────────────────
+// ── Tasks (referenceable unit) ───────────────────────────────────────────────
 
 export type Dep = { task: string; vars?: Record<string, unknown>; timeout?: number };
 export type RawDep = string | Dep;
@@ -38,7 +38,7 @@ export type RawDep = string | Dep;
 export type RunMode = 'always' | 'once' | 'when_changed';
 
 export type Task = {
-  name: string;                      // nombre plano (fase 2: namespace via includes)
+  name: string;                      // plain name (phase 2: namespace via includes)
   desc?: string;
   summary?: string;
   deps?: Dep[];
@@ -47,19 +47,19 @@ export type Task = {
   env?: Record<string, string>;
   dir?: string;
   silent?: boolean;
-  run?: RunMode;                     // undefined ⇒ default del taskfile
+  run?: RunMode;                     // undefined ⇒ taskfile default
   platforms?: string[];
-  if?: string;                       // skip silencioso de la task entera
-  aliases?: string[];                // → alias-tasks que delegan (normaliza include aliases)
-  ignoreError?: boolean;             // nivel task (schema oficial): aplica a todos sus cmds
-  timeout?: number;                  // ms — deadline del FRAME (A2), no del efecto individual
+  if?: string;                       // silent skip of the whole task
+  aliases?: string[];                // → alias-tasks that delegate (normalizes include aliases)
+  ignoreError?: boolean;             // task level (official schema): applies to all its cmds
+  timeout?: number;                  // ms — deadline of the FRAME (A2), not of the individual effect
 };
 
 export type RawTask = Omit<Task, 'deps' | 'cmds'> & { deps?: RawDep[]; cmds?: StepSugar[] };
 
 // ── Vars ─────────────────────────────────────────────────────────────────────
 
-/** value literal | sh: dinámico (cache por cadena, fase 1 lite) | ref: objeto (fase 2: sin soporte claro) */
+/** literal value | sh: dynamic (cache per string, phase 1 lite) | ref: object (phase 2: no clear support) */
 export type RawVar = string | number | boolean | unknown[] | { sh: string } | { value: unknown } | Record<string, unknown>;
 export type VarValue = string | number | boolean | unknown[] | Record<string, unknown>;
 
@@ -71,7 +71,7 @@ export type Taskfile = {
   env: Record<string, string>;
   run?: RunMode;
   dotenv?: string[];
-  silent?: boolean;                  // cascada de silent a nivel archivo (DIF #25)
+  silent?: boolean;                  // silent cascade at file level (DIF #25)
   tasks: Record<string, Task>;
 };
 
@@ -82,11 +82,11 @@ export type RawTaskfile = Partial<Omit<Taskfile, 'tasks' | 'vars' | 'env' | 'run
   run?: RunMode;
 };
 
-// ── Ejecución ────────────────────────────────────────────────────────────────
+// ── Execution ────────────────────────────────────────────────────────────────
 
 /**
- * Resultado de un step. `kind` ES obligatoria en fallos: el scheduler necesita distinguir
- * error-de-comando (ignore_error aplica) de error-de-motor (nunca aplica).
+ * Result of a step. `kind` IS mandatory on failures: the scheduler needs to distinguish
+ * command errors (ignore_error applies) from engine errors (it never applies).
  */
 export type StepResult =
   | { ok: true }
@@ -98,26 +98,26 @@ export type TaskStatus = 'done' | 'failed' | 'skipped-platform' | 'up-to-date';
 
 export type TaskOutcome = { name: string; status: TaskStatus; error?: StepResult & { ok: false } };
 
-/** informe de una corrida: invocations conserva orden y repeticiones; outcomes-por-nombre es conveniencia (B6) */
+/** report of a run: invocations keeps order and repetitions; outcomes-per-name is convenience (B6) */
 export type RunReport = { outcomes: Map<string, TaskOutcome>; failed: boolean; invocations?: TaskOutcome[] };
 
-/** Contexto del driver: lo único que un executor puede tocar del mundo. */
+/** Driver context: the only thing an executor may touch of the world. */
 export type DriverCtx = {
-  /** vars resueltas del task en ejecución (para templates dentro de drivers, p.ej. builtin:write) */
+  /** resolved vars of the running task (for templates inside drivers, e.g. builtin:write) */
   vars: Record<string, VarValue>;
-  dir: string;                       // cwd efectivo (taskfile dir + task dir + step dir ya aplicados)
-  platform: string;                  // `${process.platform}/${process.arch}` — inyectable en tests
-  fs?: typeof import('node:fs');     // DI para builtins que tocan disco
-  /** env resuelto (taskfile→task→step) para drivers de proceso; sin pisar claves del entorno (semántica Task) */
+  dir: string;                       // effective cwd (taskfile dir + task dir + step dir already applied)
+  platform: string;                  // `${process.platform}/${process.arch}` — injectable in tests
+  fs?: typeof import('node:fs');     // DI for builtins that touch disk
+  /** resolved env (taskfile→task→step) for process drivers; without overwriting environment keys (Task semantics) */
   env?: Record<string, string>;
-  spawn?: SpawnFn;                   // DI para drivers que levantan procesos
-  /** streaming crudo del efecto (stdout/stderr del hijo) → el loop lo encamina al Sink */
+  spawn?: SpawnFn;                   // DI for drivers that spawn processes
+  /** raw streaming of the effect (child stdout/stderr) → the loop routes it to the Sink */
   out?: (stream: 'out' | 'err', chunk: string) => void;
-  /** A1: cancelación del efecto en vuelo (failfast / timeout de frame). El driver DEBE respetarla. */
+  /** A1: cancellation of the in-flight effect (failfast / frame timeout). The driver MUST honor it. */
   signal?: AbortSignal;
 };
 
-/** Efecto de spawn inyectable (tests: fake; prod: node:child_process.spawn). */
+/** Injectable spawn effect (tests: fake; prod: node:child_process.spawn). */
 export type SpawnFn = (file: string, args: readonly string[], opts: {
   cwd?: string;
   env?: import('./platform.ts').ProcEnv;
@@ -134,10 +134,10 @@ export type DriverDeps = {
   builtins?: BuiltinTable;           // builtin
 };
 
-/** Contrato único de executor (DESIGN §C). Sin if/else semánticos en el core. */
+/** Single executor contract (DESIGN §C). No semantic if/else in the core. */
 export type Driver = {
   run: (step: Step, ctx: DriverCtx) => Promise<StepResult>;
-  describe: (step: Step, ctx: DriverCtx) => string;   // para --dry / eco LogCmd
+  describe: (step: Step, ctx: DriverCtx) => string;   // for --dry / LogCmd echo
 };
 
 export type Builtin = {
@@ -149,6 +149,6 @@ export type BuiltinTable = Record<string, Builtin>;
 // ── Output ───────────────────────────────────────────────────────────────────
 
 export type Sink = {
-  /** una línea completa ya formateable; `task` para prefijo/color */
+  /** one complete, already-formatable line; `task` for prefix/color */
   line: (task: string, stream: 'out' | 'err', text: string) => void;
 };

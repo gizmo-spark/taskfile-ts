@@ -1,62 +1,62 @@
-# REFERENCIA-KESTRA — investigación para taskrunner
+# REFERENCIA-KESTRA — research for taskrunner
 
-Clone analizado: `research/kestra-src` @ `cdbbec3` (2026-12-18). Citas como `archivo:línea` relativo a ese clone.
+Clone analyzed: `research/kestra-src` @ `cdbbec3` (2026-12-18). Citations as `file:line` relative to that clone.
 
-## a. Qué es — orquestador con servidor, NO runner local
+## a. What it is — orchestrator with server, NOT a local runner
 
-- Self-definición: "Open-source orchestration platform for data, AI, and infrastructure workflows" (`README.md:21`). Categoría Airflow/Temporal, no go-task.
-- Stack: Java + Micronaut (`build.gradle`: `io.micronaut:micronaut-inject-java` como annotation processor). UI Vue en `ui/`.
-- Deploy: microservicios separados — `cli/.../commands/servers/` define `StandAloneCommand`, `WebServerCommand`, `WorkerCommand`, `ExecutorCommand`, `SchedulerCommand`, `IndexerCommand`, `ControllerCommand`. Necesita cola (`queue-jdbc/`, Kafka vía plugin) + BD de ejecuciones (`jdbc-postgres|mysql|h2/`) + storage (`storage-local/`).
-- Correr una flow mínima (`README.md:191-200`: `id`, `namespace`, `tasks:` con `type: io.kestra.plugin.core.log.Log`) exige levantar el servidor (el modo `standalone` empaqueta todo con H2/memoria, pero sigue siendo un proceso JVM servidor + UI). Un `flow.yaml` suelto no se "corre" como un Taskfile: se registra (git/IaC o API) y se ejecuta contra el servidor.
+- Self-definition: "Open-source orchestration platform for data, AI, and infrastructure workflows" (`README.md:21`). Airflow/Temporal category, not go-task.
+- Stack: Java + Micronaut (`build.gradle`: `io.micronaut:micronaut-inject-java` as annotation processor). Vue UI in `ui/`.
+- Deploy: separate microservices — `cli/.../commands/servers/` defines `StandAloneCommand`, `WebServerCommand`, `WorkerCommand`, `ExecutorCommand`, `SchedulerCommand`, `IndexerCommand`, `ControllerCommand`. Needs a queue (`queue-jdbc/`, Kafka via plugin) + executions DB (`jdbc-postgres|mysql|h2/`) + storage (`storage-local/`).
+- Running a minimal flow (`README.md:191-200`: `id`, `namespace`, `tasks:` with `type: io.kestra.plugin.core.log.Log`) requires starting the server (`standalone` mode packages everything with H2/memory, but it is still a JVM server process + UI). A loose `flow.yaml` is not "run" like a Taskfile: it is registered (git/IaC or API) and executed against the server.
 
-## b. El YAML — Flow y expresiones
+## b. The YAML — Flow and expressions
 
-Estructura (`core/.../models/flows/Flow.java`): `tasks` (:72), `errors` (:74), `_finally` (:78), `afterExecution` (:90), `triggers` (:92), `variables` (:68), `concurrency` (:106), `retry` de flow (:117); en `AbstractFlow.java`: `inputs` tipadas (:57), `namespace` (:45).
-- **Inputs tipadas**: `Input.java:32-38` — discriminador `type` con subtipos JSON (`ARRAY, BOOL, DATE, DATETIME, …STRING, INT, URI, SECRET, FILE…`), `required` (:103), `defaults`.
-- **Expresiones**: NO expr4j — plantilla **Pebble** (`core/build.gradle:87`), motor en `core/.../runners/pebble/` con 44 funciones built-in (`…/pebble/functions/`: `env`, `kv`, `file`, `encrypt/decrypt`, `http`, `ksuid`, fecha…). Renderizado **perezoso**: las props son `Property<T>` que se resuelven al ejecutar (`Task.java:67` timeout como `Property<Duration>`).
-- **Flujo de datos entre steps**: cada task devuelve un `Output` tipado (`RunnableTask.java:10`: `T run(RunContext)`), se acumula en la variable `outputs` keyed por task id (`RunContextInitializer.java:159`) y se referencia `{{ outputs.paso_previo.clave }}`. Esto es exactamente el gap de `capture` 🖥 nuestro; Taskfile solo tiene `{{.VAR}}` plano sin canal entre steps (ADR-010).
+Structure (`core/.../models/flows/Flow.java`): `tasks` (:72), `errors` (:74), `_finally` (:78), `afterExecution` (:90), `triggers` (:92), `variables` (:68), `concurrency` (:106), flow `retry` (:117); in `AbstractFlow.java`: typed `inputs` (:57), `namespace` (:45).
+- **Typed inputs**: `Input.java:32-38` — discriminator `type` with JSON subtypes (`ARRAY, BOOL, DATE, DATETIME, …STRING, INT, URI, SECRET, FILE…`), `required` (:103), `defaults`.
+- **Expressions**: NOT expr4j — **Pebble** templating (`core/build.gradle:87`), engine in `core/.../runners/pebble/` with 44 built-in functions (`…/pebble/functions/`: `env`, `kv`, `file`, `encrypt/decrypt`, `http`, `ksuid`, date…). **Lazy** rendering: props are `Property<T>` resolved at execution time (`Task.java:67` timeout as `Property<Duration>`).
+- **Data flow between steps**: each task returns a typed `Output` (`RunnableTask.java:10`: `T run(RunContext)`), accumulated in the `outputs` variable keyed by task id (`RunContextInitializer.java:159`) and referenced as `{{ outputs.previous_step.key }}`. This is exactly the gap of our `capture` 🖥; Taskfile only has flat `{{.VAR}}` with no channel between steps (ADR-010).
 
-## c. Ejecución — lo que Taskfile no tiene
+## c. Execution — what Taskfile does not have
 
-- Secuencial por defecto: `executor/.../ExecutorService.java:568` usa `FlowableUtils.resolveSequentialNexts`. El grafo se declara con contenedores: `Dag` con `dependsOn` (`plugin/core/flow/Dag.java:44`, paralelismo acotado por `concurrent`), `Parallel`, `If`, `Switch`, `Loop`, `ForEach`, `WaitFor`, `Subflow`, `WorkingDirectory` (`plugin/core/flow/`).
-- Concurrencia por flow: `Concurrency.java:20-29` — `QUEUE|CANCEL|FAIL` + `queueLimit`.
-- Por task: `retry` declarativo (`Task.java:64`; estrategias `Constant|Exponential|Random` en `models/tasks/retrys/`), `timeout` (:67), `allowFailure` (:89).
-- Estado persistente: cada `Execution`/`TaskRun` vive en la BD vía colas (`queue/`); historial, reintentos de infra (`ExecutionStateStore.java`), SLA monitor, kill-switch.
-- **Replay/resume**: `ExecutionService.java:672` `replay(execution, flow, taskRunId, revision, breakpoints)` — re-ejecuta desde un task-run concreto de una revisión del flow. Taskfile/Task: nada de esto.
+- Sequential by default: `executor/.../ExecutorService.java:568` uses `FlowableUtils.resolveSequentialNexts`. The graph is declared with containers: `Dag` with `dependsOn` (`plugin/core/flow/Dag.java:44`, bounded parallelism via `concurrent`), `Parallel`, `If`, `Switch`, `Loop`, `ForEach`, `WaitFor`, `Subflow`, `WorkingDirectory` (`plugin/core/flow/`).
+- Concurrency per flow: `Concurrency.java:20-29` — `QUEUE|CANCEL|FAIL` + `queueLimit`.
+- Per task: declarative `retry` (`Task.java:64`; strategies `Constant|Exponential|Random` in `models/tasks/retrys/`), `timeout` (:67), `allowFailure` (:89).
+- Persistent state: each `Execution`/`TaskRun` lives in the DB via queues (`queue/`); history, infra retries (`ExecutionStateStore.java`), SLA monitor, kill-switch.
+- **Replay/resume**: `ExecutionService.java:672` `replay(execution, flow, taskRunId, revision, breakpoints)` — re-executes from a concrete task-run of a flow revision. Taskfile/Task: none of this.
 
-## d. Plugins (+3000) — lecciones de registry
+## d. Plugins (+3000) — registry lessons
 
-- Superficie mínima: interfaz `RunnableTask<T extends Output> extends Plugin, WorkerJobLifecycle` con UN método `T run(RunContext)` (`RunnableTask.java:10-14`); el resto es declarativo (anotaciones de propiedades + validación jakarta). Los "runners" de lenguaje (docker/k8s/shell remoto) son `TaskRunner` abstract con `run(runContext, taskCommands, filesToDownload)` (`TaskRunner.java:78`).
-- Empaquetado: 1 repo GitHub por plugin → JAR Maven (`groupId:artifactId[:ext[:classifier]]:version`, `PluginArtifact.java:84`); metadatos en el manifest (`X-Kestra-Group`, :60). Aislamiento con `PluginClassLoader` + `PluginScanner`/`DefaultPluginRegistry.java:46,106`.
-- Auto-descarga en runtime: `MavenPluginDownloader.java` + `docs/architecture/PLUGIN_AUTO_DOWNLOAD.md` (`POST /api/v1/plugins/install` encola la instalación). Cada plugin publica su JSON schema (base para `ui/src/stores/flow-schema.json`).
-- **Lecciones útiles**: (1) interfaz de plugin = un método que devuelve Output *tipado*, sin acceso al motor; (2) schema por plugin como dato versionado → encaja con ADR-014 (lint de recetas); (3) `WorkerJobLifecycle` (setup/kill/cleanup) separa efectos del run.
-- **Errores "plataforma" a evitar** (regla anti-framework ADR-011): auto-install de plugins remoto = magia que nosotros prohibimos ("declared in the spec, sha256"); classloaders Maven con versionado de artefactos → sobra para paquetes `.ts` locales; anotar TODO en property-objects genera sprawl de validaciones reflection-based.
+- Minimal surface: interface `RunnableTask<T extends Output> extends Plugin, WorkerJobLifecycle` with ONE method `T run(RunContext)` (`RunnableTask.java:10-14`); the rest is declarative (property annotations + jakarta validation). The language "runners" (docker/k8s/remote shell) are abstract `TaskRunner` with `run(runContext, taskCommands, filesToDownload)` (`TaskRunner.java:78`).
+- Packaging: 1 GitHub repo per plugin → Maven JAR (`groupId:artifactId[:ext[:classifier]]:version`, `PluginArtifact.java:84`); metadata in the manifest (`X-Kestra-Group`, :60). Isolation with `PluginClassLoader` + `PluginScanner`/`DefaultPluginRegistry.java:46,106`.
+- Auto-download at runtime: `MavenPluginDownloader.java` + `docs/architecture/PLUGIN_AUTO_DOWNLOAD.md` (`POST /api/v1/plugins/install` enqueues the installation). Each plugin publishes its JSON schema (base for `ui/src/stores/flow-schema.json`).
+- **Useful lessons**: (1) plugin interface = one method returning a *typed* Output, no engine access; (2) schema per plugin as versioned data → fits ADR-014 (recipe lint); (3) `WorkerJobLifecycle` (setup/kill/cleanup) separates effects from the run.
+- **"Platform" mistakes to avoid** (anti-framework rule ADR-011): remote plugin auto-install = magic we forbid ("declared in the spec, sha256"); Maven classloaders with artifact versioning → overkill for local `.ts` packages; annotating TODO on property-objects generates sprawl of reflection-based validations.
 
-## e. Escala — qué se gana vs qué se paga
+## e. Scale — what you gain vs what you pay
 
-| | **Taskfile (go-task)** | **Kestra** | **taskrunner (hoy)** |
+| | **Taskfile (go-task)** | **Kestra** | **taskrunner (today)** |
 |---|---|---|---|
-| Forma | CLI local, sin estado | Servidor + cola + BD + workers | CLI local/librería Node, estado `.task/` (ADR-015) |
-| Datos entre steps | ✗ (solo vars) | ✓ `outputs.<id>.<key>` tipados | gap `capture` 🖥 (ADR-003) |
-| Grafo | deps paralelo + cmds secuencial | contenedores `Dag/Parallel/If/Loop` | IR composite (ADR-007) |
-| Retries | ✗ | ✓ Constant/Exponential/Random | `onError: warn` (dialecto) |
-| Concurrencia global | ✗ | ✓ QUEUE/CANCEL/FAIL por flow | dedup `run:` por invocación (ADR-006) |
-| Replay/historial | ✗ | ✓ (taskRun + revision + breakpoints) | ✗ |
+| Shape | local CLI, stateless | Server + queue + DB + workers | local CLI/Node library, state in `.task/` (ADR-015) |
+| Data between steps | ✗ (vars only) | ✓ typed `outputs.<id>.<key>` | `capture` 🖥 gap (ADR-003) |
+| Graph | deps parallel + cmds sequential | containers `Dag/Parallel/If/Loop` | composite IR (ADR-007) |
+| Retries | ✗ | ✓ Constant/Exponential/Random | `onError: warn` (dialect) |
+| Global concurrency | ✗ | ✓ QUEUE/CANCEL/FAIL per flow | `run:` dedup per invocation (ADR-006) |
+| Replay/history | ✗ | ✓ (taskRun + revision + breakpoints) | ✗ |
 | Triggers/scheduler | ✗ | ✓ Schedule/Webhook/Flow | ✗ |
-| Secretos/multi-tenant | ✗ | ✓ (namespaces/tenants) | ✗ |
-| Arranque | ms, 0 infra | JVM + DB + cola, segundos-GB RAM | ms, 0 infra |
+| Secrets/multi-tenant | ✗ | ✓ (namespaces/tenants) | ✗ |
+| Startup | ms, 0 infra | JVM + DB + queue, seconds-GB RAM | ms, 0 infra |
 
-Pago real: infra permanente y operación (migraciones, tenants); ganancia real: orquestación durable + observabilidad multiusuario. Para recetas de un repo, Kestra es matar moscas a cañonazos.
+Real cost: permanent infra and operations (migrations, tenants); real gain: durable orchestration + multi-user observability. For recipes in a single repo, Kestra is killing flies with cannons.
 
-## Veredicto
+## Verdict
 
-**Categoría distinta**: Kestra es un *orchestrator* servidor; taskrunner un *task runner* local (VM de DSLs, ADR-013). No es competencia: es referencia de dialecto. Su modelo "flow = inputs tipados + steps con Output + expressions perezosas" es la mejor validación externa de nuestro norte.
+**Different category**: Kestra is a server *orchestrator*; taskrunner a local *task runner* (VM of DSLs, ADR-013). Not competition: a dialect reference. Its "flow = typed inputs + steps with Output + lazy expressions" model is the best external validation of our north star.
 
-**Ideas a incorporar (recomendadas):**
-1. **`capture` 🖥 como `outputs` de Kestra**: drivers devuelven Output tipado keyed por id de step y `{{ steps.x.outputs.y }}` con resolución perezosa (render al consumir, no al producir). Cierra nuestro gap sin romper compat Taskfile.
-2. **Inputs tipados por receta** (`type`, `required`, `default`) — resuelve Q1/Q2 del dialecto local y da validación temprano antes del compile.
-3. **`retry:` declarativo por step** (constant/exponential, solo `kind: engine-adjacent` exit/timeout — jamás mordaza de engine, coherente con ADR-004) y `timeout` como expresión.
-4. **Schema por driver como dato** (lección d-2): cada plugin exporta su JSON-schema → el lint (ADR-014) valida recetas contra él.
-5. **`finally`/`afterExecution`** como sección de flow: nuestro `defer` ya existe; la forma de Kestra (lista paralela al `errors:`) es más clara que flags por cmd.
+**Ideas to adopt (recommended):**
+1. **`capture` 🖥 as Kestra's `outputs`**: drivers return typed Output keyed by step id and `{{ steps.x.outputs.y }}` with lazy resolution (render on consumption, not on production). Closes our gap without breaking Taskfile compat.
+2. **Typed inputs per recipe** (`type`, `required`, `default`) — resolves Q1/Q2 of the local dialect and gives early validation before compile.
+3. Declarative `retry:` per step (constant/exponential, only `kind: engine-adjacent` exit/timeout — never an engine silencer, consistent with ADR-004) and `timeout` as an expression.
+4. **Schema per driver as data** (lesson d-2): each plugin exports its JSON-schema → the lint (ADR-014) validates recipes against it.
+5. **`finally`/`afterExecution`** as a flow section: our `defer` already exists; Kestra's shape (list parallel to `errors:`) is clearer than per-cmd flags.
 
-**No traer nunca:** servidor+DB+cola (nuestra regla de oro: 0 infra); auto-install remoto de plugins (magia, viola ADR-011); Turing-completeness del templating Pebble completo (mantener subset Sprig-lite ADR-010, con error claro para lo no portado); concurrencia `QUEUE` global por flow (choca con la semántica de dedup ADR-006); classloaders/versionado Maven (overkill para `.ts`).
+**Never bring:** server+DB+queue (our golden rule: 0 infra); remote plugin auto-install (magic, violates ADR-011); Turing-completeness of full Pebble templating (keep the Sprig-lite subset ADR-010, with a clear error for unported features); global `QUEUE` concurrency per flow (clashes with dedup semantics ADR-006); Maven classloaders/versioning (overkill for `.ts`).

@@ -28,7 +28,7 @@ jobs:
       - if: matrix.runtime == 'bun'
         uses: oven-sh/setup-bun@v2
       - run: npm ci --no-audit --no-fund
-      # CI as a taskfile: la definición vive en Taskfile.yml; esto solo es glue de plataforma
+      # CI as a taskfile: the definition lives in Taskfile.yml; this is only platform glue
       - name: typecheck
         run: node bin/taskrun --file Taskfile.yml ci-typecheck
       - name: unit
@@ -37,6 +37,8 @@ jobs:
         run: node bin/taskrun --file Taskfile.yml ci-selfhost
       - name: e2e
         run: node bin/taskrun --file Taskfile.yml ci-e2e
+      - name: lint recipes (self-hosted)
+        run: node bin/taskrun --file Taskfile.yml ci-lint
 
   golden:
     # parity vs the real go-task binary — the repo's core claim, enforced
@@ -68,8 +70,8 @@ jobs:
       - run: node bin/taskrun --file Taskfile.yml ci-e2e
 
   binaries:
-    # UN run, cadena real: los binarios se compilan SOLO si los checks de arriba pasaron.
-    # gated por tag: un push normal a main corre checks; el AOT vive solo en v*.
+    # ONE run, real chain: the binaries are compiled ONLY if the checks above passed.
+    # gated by tag: a normal push to main runs checks; the AOT lives only in v*.
     needs: [test, golden, self-host]
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
@@ -83,7 +85,7 @@ jobs:
             target: darwin-arm64
           - os: macos-latest
             target: darwin-x64
-            cross: true          # --aot no cross-compila → bundle --no-aot
+            cross: true          # --aot does not cross-compile → bundle --no-aot
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

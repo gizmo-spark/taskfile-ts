@@ -1,8 +1,8 @@
 /**
- * A4 — localizador de errores de spec sobre el texto fuente:
- *   - `locateYaml`: heurístico por indentación (sin deps). Suficiente como fallback.
- *   - `locateDoc`: rangos reales del AST de `yaml` (`parseDocument`) inyectado por el CLI.
- *   - `snippetAt`: las dos líneas de contexto + caret que acompañan al mensaje.
+ * A4 — locator of spec errors over the source text:
+ *   - `locateYaml`: indentation heuristic (no deps). Good enough as a fallback.
+ *   - `locateDoc`: real ranges from the `yaml` AST (`parseDocument`) injected by the CLI.
+ *   - `snippetAt`: the two lines of context + caret that accompany the message.
  */
 export type Locate = { line: number; col: number };
 export type LocateFn = (text: string, path: string) => Locate;
@@ -15,7 +15,7 @@ type AstDoc = { contents?: AstNode };
 
 type Segment = { key: string; index?: number };
 
-/** `taskfile.tasks.a cmds[1]` → [tasks, a, cmds(index 1)] (ignora prefijos tipo path y sufijos de prosa) */
+/** `taskfile.tasks.a cmds[1]` → [tasks, a, cmds(index 1)] (ignores path-like prefixes and prose suffixes) */
 function pathSegments(path: string): Segment[] {
   const out: Segment[] = [];
   const stripped = /^.*?\.ya?ml\./.exec(path);
@@ -25,7 +25,7 @@ function pathSegments(path: string): Segment[] {
     if (!raw) continue;
     for (const part of raw.split(/\s+/)) {
       if (!part || part.includes('/') || part.startsWith('<') || /[{}]/.test(part)) continue;
-      if (i === 0 && part === 'taskfile') continue;   // raíz sintética de validate
+      if (i === 0 && part === 'taskfile') continue;   // synthetic root of validate
       const m = /^([^[\]]+)(?:\[(\d+)\])?$/.exec(part);
       if (!m || !m[1]) continue;
       out.push({ key: m[1], index: m[2] !== undefined ? Number(m[2]) : undefined });
@@ -66,7 +66,7 @@ export function locateYaml(text: string, path: string): Locate {
       const m = re.exec(lines[i] ?? '');
       if (!m) continue;
       const indent = (m[1] ?? '').length;
-      if (i !== 0 && indent <= parentIndent && segments.length > 1) continue;  // descendente, no hermano
+      if (i !== 0 && indent <= parentIndent && segments.length > 1) continue;  // descending, not a sibling
       hit = { line: i + 1, col: indent + 1 };
       parentIndent = indent;
       from = i + 1;
@@ -78,7 +78,7 @@ export function locateYaml(text: string, path: string): Locate {
   return hit;
 }
 
-/** rangos exactos desde un Document de `yaml` v2 (nodos duck-typed: `items`/`key`/`range`) */
+/** exact ranges from a `yaml` v2 Document (duck-typed nodes: `items`/`key`/`range`) */
 export function locateDoc(doc: unknown, text: string, path: string): Locate {
   const segments = pathSegments(path);
   if (!segments.length) return { line: 0, col: 0 };
@@ -100,7 +100,7 @@ export function locateDoc(doc: unknown, text: string, path: string): Locate {
   return offset >= 0 ? offsetToLoc(starts, offset) : { line: 0, col: 0 };
 }
 
-/** snippet de contexto (2 líneas): fuente + caret alineado a la columna */
+/** context snippet (2 lines): source + caret aligned to the column */
 export function snippetAt(text: string, at: Locate): string {
   if (!at.line) return '';
   const line = text.split('\n')[at.line - 1] ?? '';

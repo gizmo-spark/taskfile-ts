@@ -1,9 +1,9 @@
 /**
- * Scheduler iterativo del núcleo v4 (§L.3): frames en heap, cero recursion entre tasks. El dispatch
- * de estrategias es por LOOKUP por kind (STRATEGIES) y el de comandos por tabla de handlers — el lint
- * prohíbe switch/`kind ===` acá. El core es dueño de las invariantes:
- *   leases solo en spawn (B1) · wait-graph con ciclos (B2) · kind intacto hoja→raíz (B3, strategies)
- *   dry sin efectos (B4) · dedup por run: con dueño · reporte por invocación (B6).
+ * Iterative scheduler of the v4 core (§L.3): frames on a heap, zero recursion between tasks. Strategy
+ * dispatch is by LOOKUP per kind (STRATEGIES) and command dispatch by a handler table — the lint
+ * forbids switch/`kind ===` here. The core owns the invariants:
+ *   leases only on spawn (B1) · wait-graph with cycles (B2) · kind intact leaf→root (B3, strategies)
+ *   dry without effects (B4) · dedup per run: with owner · report per invocation (B6).
  */
 import { buildTaskPlan } from './nodes.ts';
 import type { Node } from './nodes.ts';
@@ -28,7 +28,7 @@ export type FramesOpts = {
   silentTasks?: Set<string>;
   spawn?: SpawnFn;
   fs?: typeof import('node:fs');
-  /** ⚙️ trazas estructuradas del loop (web/sim, futuro hook bus). Sincrónico, sin I/O. */
+  /** ⚙️ structured traces of the loop (web/sim, future hook bus). Synchronous, no I/O. */
   trace?: (ev: TraceEvent) => void;
   hooks?: Record<string, (ev: TraceEvent) => void>;
 };
@@ -51,7 +51,7 @@ class Semaphore {
     if (this.max <= 0 || this.busy < this.max) { this.busy++; return Promise.resolve(); }
     return new Promise<void>((r) => this.waiting.push(r));
   }
-  /** transferencia directa al primero de la cola: busy no baja mientras haya waiters (anti-barging, B1) */
+  /** direct transfer to the first in the queue: busy does not drop while there are waiters (anti-barging, B1) */
   release(): void {
     const next = this.waiting.shift();
     if (next) next();
@@ -64,15 +64,15 @@ const doneResult = (): NodeResult => ({ status: 'done', exitCode: 0 });
 class Engine {
   private t0 = Date.now();
   private trace(ev: TraceEvent): void {
-    try { this.opts.trace?.(ev); } catch { /* traza jamás rompe corrida */ }
-    try { this.opts.hooks?.[ev.ev]?.(ev); } catch (e) { this.opts.sink.line('hooks', 'err', `⚠ hook "${ev.ev}" falló: ${(e as Error).message} (ignorado)`); }
+    try { this.opts.trace?.(ev); } catch { /* a trace never breaks a run */ }
+    try { this.opts.hooks?.[ev.ev]?.(ev); } catch (e) { this.opts.sink.line('hooks', 'err', `⚠ hook "${ev.ev}" failed: ${(e as Error).message} (ignored)`); }
   }
   private frames = new Map<number, Frame>();
   private owners = new Map<string, { frameId: number; joiners: Set<number>; settled?: NodeResult }>();
-  private waitEdges = new Map<number, Set<number>>();   // waiter → frames que espera (grafo de esperas, B2)
+  private waitEdges = new Map<number, Set<number>>();   // waiter → frames it waits for (wait graph, B2)
   private callsPerName = new Map<string, number>();
   private pending = new Map<number, (r: NodeResult) => void>();
-  private running = new Map<number, () => void>();      // frameId → kill del efecto en vuelo (A1)
+  private running = new Map<number, () => void>();      // frameId → kill of the in-flight effect (A1)
   private killedByAbort = new Set<number>();
   private queue: Array<() => Promise<void> | void> = [];
   private pumping = false;
@@ -126,13 +126,13 @@ class Engine {
     this.frames.set(f.id, f);
     this.trace({ ev: 'frame', ms: Date.now() - this.t0, id: f.id, kind: node.kind, label: nodeLabel(node), parent: parent?.id, task: f.taskName });
     if (parent) this.forwardChildDone(f, parent);
-    // A2: deadline del FRAME — task.timeout arma acá; los deps lo arman en join()
+    // A2: deadline of the FRAME — task.timeout is armed here; deps arm it in join()
     if (node.kind === 'task' && node.timeout) this.arm(f.id, node.timeout);
     this.push(() => this.applyCmds(f, STRATEGIES[f.node.kind].start(f, this.svc())));
     return f;
   }
 
-  /** A2: reloj por frame — vence sobre TODO el subárbol (kill en cascada + timeout 124) */
+  /** A2: clock per frame — it expires over the WHOLE subtree (cascade kill + timeout 124) */
   private arm(frameId: number, ms: number): void {
     const f = this.frames.get(frameId);
     if (!f) return;
@@ -151,13 +151,13 @@ class Engine {
     for (const f of order) {
       const kill = this.running.get(f.id);
       if (kill) { this.killedByAbort.add(f.id); kill(); }
-      this.finish(f, { op: 'finish', result: { status: 'failed', kind: 'timeout', exitCode: 124, message: `timeout tras ${ms}ms` } });
+      this.finish(f, { op: 'finish', result: { status: 'failed', kind: 'timeout', exitCode: 124, message: `timeout after ${ms}ms` } });
     }
   }
 
   private forwardChildDone(child: Frame, parent: Frame): void {
     void this.awaitFrame(child.id).then((r) => this.event(parent, { type: 'childDone', child, result: r }));
-    this.linkWait(parent.id, child.id);   // parent queda como waiter del child
+    this.linkWait(parent.id, child.id);   // parent becomes a waiter of the child
   }
 
   private svc(): Svc { return { dry: Boolean(this.opts.dry), platform: this.opts.platform, failfast: Boolean(this.opts.failfast) }; }
@@ -177,7 +177,7 @@ class Engine {
     } finally { this.pumping = false; }
   }
 
-  /** despachador de comandos: tabla por op (sin switch), handlers cerrados */
+  /** command dispatcher: table per op (no switch), closed handlers */
   private async applyCmds(f: Frame, cmds: Cmd[]): Promise<void> {
     const handlers: Record<Cmd['op'], (c: Cmd) => void | Promise<void>> = {
       schedule: (c) => { for (const n of (c as Extract<Cmd, { op: 'schedule' }>).nodes) this.createFrame(n, f); },
@@ -201,13 +201,13 @@ class Engine {
     const count = (this.callsPerName.get(name) ?? 0) + 1;
     this.callsPerName.set(name, count);
     if (count > (this.opts.maxCallsPerName ?? 1000)) {
-      return { error: { ok: false as const, kind: 'engine' as const, exitCode: 1, message: `MaximumTaskCall superado por "${name}" (¿recursión infinita?)` } };
+      return { error: { ok: false as const, kind: 'engine' as const, exitCode: 1, message: `MaximumTaskCall exceeded for "${name}" (infinite recursion?)` } };
     }
     try { return await buildTaskPlan(name, vars, this.ctx); }
     catch (e) { return { error: { ok: false as const, kind: 'engine' as const, exitCode: 1, message: (e as Error).message } }; }
   }
 
-  /** join: dedup por run: (dueño + joiners heredan) · sin clave = frame nuevo · ciclo = error claro */
+  /** join: dedup per run: (owner + joiners inherit) · no key = new frame · cycle = clear error */
   private async join(f: Frame, c: Extract<Cmd, { op: 'join' }>): Promise<void> {
     const plan = await this.planFor(c.target, c.vars);
     if ('error' in plan) return this.event(f, { type: 'joinDone', result: { status: 'failed', kind: 'engine', exitCode: 1, message: plan.error.message } });
@@ -222,10 +222,10 @@ class Engine {
       if (existing) {
         if (this.wouldCycle(f.id, existing.frameId)) {
           this.trace({ ev: 'join', ms: Date.now() - this.t0, frame: f.id, target: c.target, mode: 'cycle' });
-          return deliver({ status: 'failed', kind: 'engine', exitCode: 1, message: `ciclo de espera en "${c.target}" (run: ${node.kind === 'task' ? node.runMode : ''})` });
+          return deliver({ status: 'failed', kind: 'engine', exitCode: 1, message: `wait cycle in "${c.target}" (run: ${node.kind === 'task' ? node.runMode : ''})` });
         }
         this.trace({ ev: 'join', ms: Date.now() - this.t0, frame: f.id, target: c.target, mode: 'joiner' });
-        if (c.timeout) this.arm(f.id, c.timeout);          // joiner: muere su espera; el dueño sigue (go-task-like)
+        if (c.timeout) this.arm(f.id, c.timeout);          // joiner: its wait dies; the owner continues (go-task-like)
         existing.joiners.add(f.id);
         this.linkWait(f.id, existing.frameId);
         return;
@@ -234,7 +234,7 @@ class Engine {
       this.owners.set(key, { frameId: 0, joiners: new Set([f.id]) });
     }
     const child = this.createFrame(node, undefined);
-    if (c.timeout) this.arm(child.id, c.timeout);          // dueño: deadline sobre TODO su subárbol
+    if (c.timeout) this.arm(child.id, c.timeout);          // owner: deadline over its WHOLE subtree
     if (key) {
       const owner = this.owners.get(key);
       if (owner) owner.frameId = child.id;
@@ -254,7 +254,7 @@ class Engine {
     this.waitEdges.set(waiterId, set);
   }
 
-  /** ¿agregar la espera waiter→owner cerraría un ciclo? (DFS del grafo de esperas: ancestros + joins) */
+  /** would adding the waiter→owner edge close a cycle? (DFS of the wait graph: ancestors + joins) */
   private wouldCycle(waiterId: number, ownerId: number): boolean {
     if (waiterId === ownerId) return true;
     const seen = new Set<number>();
@@ -269,7 +269,7 @@ class Engine {
     return false;
   }
 
-  private settled = new Map<number, NodeResult>();      // frames que terminan antes de ser aguardados (root sync)
+  private settled = new Map<number, NodeResult>();      // frames that finish before being awaited (root sync)
   private awaitFrame(id: number): Promise<NodeResult> {
     const early = this.settled.get(id);
     if (early !== undefined) return Promise.resolve(early);
@@ -277,9 +277,9 @@ class Engine {
   }
 
   private async spawn(f: Frame, c: Extract<Cmd, { op: 'spawn' }>): Promise<void> {
-    if (this.aborted) return this.event(f, { type: 'effectDone', result: { ok: false, kind: 'engine', exitCode: 130, message: 'cancelado (failfast)' } });
+    if (this.aborted) return this.event(f, { type: 'effectDone', result: { ok: false, kind: 'engine', exitCode: 130, message: 'canceled (failfast)' } });
     this.trace({ ev: 'spawn', ms: Date.now() - this.t0, frame: f.id, label: c.step.echo ?? String((c.step.args as { cmd?: string }).cmd ?? c.step.driver) });
-    await this.sem.acquire();                       // lease del EFECTO; join/schedule no retienen (B1)
+    await this.sem.acquire();                       // lease of the EFFECT; join/schedule do not retain it (B1)
     let result: StepResult;
     try {
       const driver = this.opts.registry.get(c.step.driver);
@@ -297,12 +297,12 @@ class Engine {
       };
       result = await driver.run(c.step, dctx);
     } catch (e) {
-      result = { ok: false, kind: 'engine', exitCode: 1, message: (e as Error).message };  // nunca escapa del modelo
+      result = { ok: false, kind: 'engine', exitCode: 1, message: (e as Error).message };  // never escapes the model
     } finally {
       this.running.delete(f.id);
       this.sem.release();
     }
-    if (this.killedByAbort.has(f.id)) result = { ok: false, kind: 'engine', exitCode: 130, message: 'cancelado (failfast)' };
+    if (this.killedByAbort.has(f.id)) result = { ok: false, kind: 'engine', exitCode: 130, message: 'canceled (failfast)' };
     this.trace({ ev: 'spawnDone', ms: Date.now() - this.t0, frame: f.id, ok: result.ok, kind: result.ok ? undefined : result.kind, exitCode: result.ok ? undefined : result.exitCode });
     this.event(f, { type: 'effectDone', result });
   }
@@ -336,7 +336,7 @@ class Engine {
     this.waitEdges.delete(f.id);
     for (const set of this.waitEdges.values()) set.delete(f.id);
     if (c.result.status === 'failed' && this.opts.failfast && !this.aborted) {
-      // A1: primer fallo definitivo aborta — mata TODOS los efectos en vuelo (killedByAbort los marca)
+      // A1: the first definitive failure aborts — kills ALL in-flight effects (killedByAbort marks them)
       this.aborted = true;
       for (const kill of this.running.values()) kill();
     }
@@ -357,7 +357,7 @@ function toOutcome(frame: Frame, r: NodeResult): TaskOutcome {
   return {
     name,
     status,
-    error: status === 'failed' && r.kind ? { ok: false, kind: r.kind === 'abort' ? 'engine' : r.kind, exitCode: r.exitCode, message: r.message ?? 'fallo' } : undefined,
+    error: status === 'failed' && r.kind ? { ok: false, kind: r.kind === 'abort' ? 'engine' : r.kind, exitCode: r.exitCode, message: r.message ?? 'failure' } : undefined,
   };
 }
 

@@ -1,6 +1,6 @@
 /**
- * Carga del spec: YAML (parser INYECTADO — el addon lo trae del CLI host vía importPackage) → validate.
- * Sin parser inyectado, el motor no puede leer archivos: se le pasa el objeto ya parseado (tests).
+ * Spec loading: YAML (INJECTED parser — the addon brings it from the host CLI via importPackage) → validate.
+ * Without an injected parser, the engine cannot read files: it is passed the already-parsed object (tests).
  */
 import { validate } from './validate.ts';
 import { SpecError } from './errors.ts';
@@ -16,7 +16,7 @@ export function loadFromText(text: string, parseYaml: YamlParse, pathHint = '<in
   try {
     raw = parseYaml(text);
   } catch (e) {
-    throw new Error(`YAML inválido en ${pathHint}: ${(e as Error).message}`);
+    throw new Error(`invalid YAML in ${pathHint}: ${(e as Error).message}`);
   }
   if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && (raw as Record<string, unknown>).includes !== undefined) {
     raw = expandIncludes(raw as Record<string, unknown>, { parseYaml }, path.dirname(pathHint));
@@ -28,8 +28,8 @@ export function loadFromText(text: string, parseYaml: YamlParse, pathHint = '<in
       const ast = locate?.(text, e.path);
       const at = ast && ast.line ? ast : locateYaml(text, e.path);
       if (at.line) {
-        const base = e.message.replace(/ \(en .*\)$/, '');
-        throw new SpecError(`${base} — línea ${at.line}, col ${at.col}${snippetAt(text, at)}`, e.path, true);
+        const base = e.message.replace(/ \(in .*\)$/, '');
+        throw new SpecError(`${base} — line ${at.line}, col ${at.col}${snippetAt(text, at)}`, e.path, true);
       }
     }
     throw e;

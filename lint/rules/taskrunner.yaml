@@ -4,7 +4,7 @@ rules:
     type: required_paths
     paths:
       - lib
-      - plugins
+      - bin
       - test
       - e2e
       - tools
@@ -61,7 +61,7 @@ rules:
     severity: warn
     message: 'ungrounded "as never" cast — fix the type or justify it inline'
 
-  # Núcleo v4 (§L): el dispatch es por registry; nada de switch sobre kinds/ops
+  # V4 core (§L): dispatch is via registry; no switch over kinds/ops
   - id: tr-registry-dispatch
     type: text_forbidden
     scope:
@@ -78,7 +78,7 @@ rules:
       - lib/interpreter/loop.ts
       - lib/locate.ts
     severity: error
-    message: 'núcleo v4 missing interpreter module: {path} (ESPECIFICACION §L)'
+    message: 'v4 core missing interpreter module: {path} (ESPECIFICACION §L)'
 
   # Night-shift safety rule: the runner itself must not gain cloud SDKs
   - id: tr-no-cloud-deps

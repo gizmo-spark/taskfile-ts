@@ -1,7 +1,7 @@
 /**
- * Compile por invocación (ESPECIFICACION B/F): capas de vars → resolve sh: (cache por cadena) →
- * render de steps → expand for:. Producto inmutable para la corrida (CompiledTask).
- * Único efecto: correr `sh:` vía spawn inyectado (en tests, fake).
+ * Compile per invocation (ESPECIFICACION B/F): var layers → resolve sh: (cache per string) →
+ * render of steps → expand for:. Immutable product for the run (CompiledTask).
+ * Only effect: running `sh:` via the injected spawn (fake in tests).
  */
 import type { CompiledStep, CompiledTask } from './compiled.ts';
 import { defaultSpawn } from './drivers.ts';
@@ -12,19 +12,19 @@ export type CompileCtx = {
   taskfile: Taskfile;
   platform: string;
   spawn?: SpawnFn;
-  shCache: Map<string, Promise<string>>; // cache POR CADENA, guarda la promesa en vuelo (B5)
-  dry?: boolean;                          // --dry: fast path, NO ejecuta sh: (B4)
+  shCache: Map<string, Promise<string>>; // cache PER STRING, holds the in-flight promise (B5)
+  dry?: boolean;                          // --dry: fast path, does NOT run sh: (B4)
   strictVars: boolean;
   rootDir: string;
   specialsBase: Record<string, VarValue>;
 };
 
-/** capas SECUENCIALES (fix hallazgo con Taskfile real): cada capa se resuelve sobre el scope de la anterior,
- *  para que `N: '{{.N | default "20"}}'` en vars de task vea el N de CLI/taskfile. task.vars gana el NOMBRE,
- *  pero su plantilla mira hacia afuera — semántica go-task. */
+/** SEQUENTIAL layers (fix for a finding with a real Taskfile): each layer resolves over the scope of the previous one,
+ *  so `N: '{{.N | default "20"}}'` in task vars sees the CLI/taskfile N. task.vars wins the NAME,
+ *  but its template looks outward — go-task semantics. */
 async function layerVars(task: Task, callVars: Record<string, unknown> | undefined, ctx: CompileCtx, baseDir: string): Promise<Record<string, VarValue>> {
-  // los especiales (TASKFILE_DIR, CLI_ARGS…) son visibles al render de TODAS las capas (como go-task),
-  // pero no los pisan los usuarios: se re-impone al final.
+  // the specials (TASKFILE_DIR, CLI_ARGS…) are visible to the render of ALL layers (like go-task),
+  // but users cannot overwrite them: they are re-imposed at the end.
   let scope = await resolveVars({ ...ctx.taskfile.vars, ...(callVars ?? {}) } as Record<string, RawVar>, baseDir, ctx, { ...ctx.specialsBase });
   scope = await resolveVars(task.vars as Record<string, RawVar>, baseDir, ctx, scope);
   return { ...scope, ...ctx.specialsBase };
@@ -35,21 +35,21 @@ async function runSh(script: string, dir: string, spawn: SpawnFn | undefined): P
   let out = '';
   const child = fn(process.env['TASKRUNNER_SHELL'] ?? 'bash', ['-e', '-c', script], { cwd: dir, onStdout: (c) => { out += c; } });
   const res = await child.done;
-  if (res.error || (res.code ?? 0) !== 0) throw new Error(`sh: "${script.trim()}" falló (${res.error?.message ?? `exit ${res.code}`})`);
+  if (res.error || (res.code ?? 0) !== 0) throw new Error(`sh: "${script.trim()}" failed (${res.error?.message ?? `exit ${res.code}`})`);
   return out;
 }
 
 async function resolveVars(layered: Record<string, RawVar>, dir: string, ctx: CompileCtx, prev: Record<string, VarValue> = {}): Promise<Record<string, VarValue>> {
   const out: Record<string, VarValue> = { ...prev };
   for (const [name, raw] of Object.entries(layered)) {
-    if (Array.isArray(raw)) { out[name] = raw as VarValue; continue; }   // listas no se templatean (viven para for:/refs)
+    if (Array.isArray(raw)) { out[name] = raw as VarValue; continue; }   // lists are not templated (they live for for:/refs)
     if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'sh' in raw) {
       const script = render(String((raw as { sh: string }).sh), out, { strict: ctx.strictVars, where: `vars.${name}` });
-      if (ctx.dry) { out[name] = ''; continue; }                          // fast-compile: dry no spawnea (B4)
+      if (ctx.dry) { out[name] = ''; continue; }                          // fast-compile: dry does not spawn (B4)
       let pending = ctx.shCache.get(script);
       if (pending === undefined) {
         pending = runSh(script, dir, ctx.spawn).then((v) => (v.endsWith('\n') ? v.slice(0, -1) : v));
-        pending.catch(() => ctx.shCache.delete(script));                  // un fallo no cachea resultado
+        pending.catch(() => ctx.shCache.delete(script));                  // a failure does not cache a result
         ctx.shCache.set(script, pending);
       }
       out[name] = await pending;
@@ -70,7 +70,7 @@ function resolveDir(base: string, extra: string | undefined): string {
   return `${base}/${extra}`.replace(/\/{2,}/g, '/');
 }
 
-/** render completo de un step sobre un scope de vars (args, dir, env, if, echo) */
+/** full render of a step over a var scope (args, dir, env, if, echo) */
 function renderStepCompiled(step: CompiledStep, vars: Record<string, VarValue>, ctx: CompileCtx, baseDir: string, where: string): CompiledStep {
   return {
     ...step,
@@ -90,14 +90,14 @@ function renderArgs(args: Record<string, unknown>, vars: Record<string, VarValue
   return out;
 }
 
-/** resolveDir con render de la parte relativa; absoluto se respeta */
+/** resolveDir with render of the relative part; absolute is respected */
 function resolveStepDir(baseDir: string, extraRaw: string, vars: Record<string, VarValue>, ctx: CompileCtx, where: string): string {
   const extra = render(extraRaw, vars, { strict: ctx.strictVars, where });
   return extra.startsWith('/') ? extra : resolveDir(baseDir, extra);
 }
 
-// compileTask (ruta classic) se eliminó junto al scheduler v3: el plan-builder canónico es
-// lib/interpreter/nodes.ts usando los helpers de abajo.
+// compileTask (the classic path) was removed together with the v3 scheduler: the canonical plan-builder is
+// lib/interpreter/nodes.ts using the helpers below.
 export async function compileScope(task: Task, callVars: Record<string, unknown> | undefined, ctx: CompileCtx, baseDir: string): Promise<Record<string, VarValue>> {
   return layerVars(task, callVars, ctx, baseDir);
 }

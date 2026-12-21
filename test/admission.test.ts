@@ -1,4 +1,4 @@
-/** Fixtures de la checklist de admisión (research/REVIEW.md §C): barreras puras, sin sleeps ni servicios. */
+/** Admission-checklist fixtures (research/REVIEW.md §C): pure barriers, no sleeps nor services. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../lib/runner.ts';
@@ -7,7 +7,7 @@ import { collectSink, makeBarrierSpawn } from './harness.ts';
 
 const tf = (tasks: unknown, extra = {}) => validate({ version: '3', tasks, ...extra });
 
-test('§C lease N=2: dos en vuelo, el waiter pasa antes que el nuevo solicitante', { timeout: 3000 }, async () => {
+test('§C lease N=2: two in flight, the waiter goes before the new applicant', { timeout: 3000 }, async () => {
   // arrange
   const bar = makeBarrierSpawn();
   const { sink } = collectSink();
@@ -28,21 +28,21 @@ test('§C lease N=2: dos en vuelo, el waiter pasa antes que el nuevo solicitante
   });
 
   await bar.started(2);
-  assert.deepEqual(bar.state.calls, ['A', 'B'], 'N=2: exactamente dos efectos en vuelo');
+  assert.deepEqual(bar.state.calls, ['A', 'B'], 'N=2: exactly two effects in flight');
 
-  // release A → el lease pasa al waiter en cola (C), no se pierde ni se duplica
+  // release A → the lease passes to the queued waiter (C), it is neither lost nor duplicated
   bar.release('A');
   await bar.started(3);
-  assert.equal(bar.state.calls[2], 'C', 'FIFO: el waiter en cola arranca primero');
+  assert.equal(bar.state.calls[2], 'C', 'FIFO: the queued waiter starts first');
 
-  // mientras C corre, la rama de A encola un nuevo solicitante: debe esperar su lease
+  // while C runs, A's branch queues a new applicant: it must wait for its lease
   await newcomerAttempted;
-  assert.equal(bar.state.active, 2, 'el nuevo solicitante no puede exceder N=2');
-  assert.ok(!bar.state.calls.includes('NEW'), 'NEW todavía no fue spawneado');
+  assert.equal(bar.state.active, 2, 'the new applicant cannot exceed N=2');
+  assert.ok(!bar.state.calls.includes('NEW'), 'NEW was not spawned yet');
 
   bar.release('B');
   await bar.started(4);
-  assert.equal(bar.state.calls[3], 'NEW', 'al liberarse el siguiente slot arranca NEW');
+  assert.equal(bar.state.calls[3], 'NEW', 'when the next slot frees up, NEW starts');
   bar.release('C');
   bar.release('NEW');
 
@@ -50,10 +50,10 @@ test('§C lease N=2: dos en vuelo, el waiter pasa antes que el nuevo solicitante
 
   // assert
   assert.equal(r.exitCode, 0);
-  assert.equal(bar.state.maxActive, 2, 'maxActive nunca supera el tope');
+  assert.equal(bar.state.maxActive, 2, 'maxActive never exceeds the cap');
 });
 
-test('§C lease: rechazo del driver tras soltar el lease deja correr al siguiente waiter', { timeout: 3000 }, async () => {
+test('§C lease: a driver rejection after releasing the lease lets the next waiter run', { timeout: 3000 }, async () => {
   // arrange
   const bar = makeBarrierSpawn();
   const { sink } = collectSink();
@@ -65,7 +65,7 @@ test('§C lease: rechazo del driver tras soltar el lease deja correr al siguient
   });
   await bar.started(1);
   assert.deepEqual(bar.state.calls, ['BOOM']);
-  assert.equal(bar.fail('BOOM', 'driver crashed'), true, 'BOOM rechaza su done');
+  assert.equal(bar.fail('BOOM', 'driver crashed'), true, 'BOOM rejects its done');
   await bar.started(2);
   bar.release('OK');
   const r = await running;
@@ -74,10 +74,10 @@ test('§C lease: rechazo del driver tras soltar el lease deja correr al siguient
   assert.equal(r.exitCode, 1);
   assert.equal(bar.state.maxActive, 1);
   assert.match(r.report.outcomes.get('all')?.error?.message ?? '', /driver crashed/);
-  assert.ok(bar.state.calls.includes('OK'), 'el waiter corrió pese al rechazo del anterior');
+  assert.ok(bar.state.calls.includes('OK'), 'the waiter ran despite the previous rejection');
 });
 
-test('§C join con deadline propio: el joiner vence (124) y el dueño sigue', { timeout: 3000 }, async () => {
+test('§C join with its own deadline: the joiner expires (124) and the owner continues', { timeout: 3000 }, async () => {
   // arrange
   const bar = makeBarrierSpawn();
   const { sink } = collectSink();
@@ -99,10 +99,10 @@ test('§C join con deadline propio: el joiner vence (124) y el dueño sigue', { 
     },
   });
   await bar.started(2);
-  assert.deepEqual([...bar.state.calls].sort(), ['GATE', 'WORK'], 'dueño y joiner arrancan en paralelo');
+  assert.deepEqual([...bar.state.calls].sort(), ['GATE', 'WORK'], 'owner and joiner start in parallel');
   bar.release('GATE');
   await joinerFailed;
-  assert.equal(bar.state.active, 1, 'solo el dueño (WORK) sigue en vuelo');
+  assert.equal(bar.state.active, 1, 'only the owner (WORK) stays in flight');
   bar.release('WORK');
   const r = await running;
 
@@ -111,11 +111,11 @@ test('§C join con deadline propio: el joiner vence (124) y el dueño sigue', { 
   const err = r.report.outcomes.get('joiner')?.error;
   assert.equal(err?.kind, 'timeout');
   assert.equal(err?.exitCode, 124);
-  assert.equal(bar.state.calls.filter((c) => c === 'WORK').length, 1, 'run: once: un solo dueño');
-  assert.equal(bar.state.killCount, 0, 'el joiner no mata al dueño');
+  assert.equal(bar.state.calls.filter((c) => c === 'WORK').length, 1, 'run: once: a single owner');
+  assert.equal(bar.state.killCount, 0, 'the joiner does not kill the owner');
 });
 
-test('§C ciclos entre dueños: a(run: once)→b(run: once)→a da error claro', { timeout: 3000 }, async () => {
+test('§C cycles among owners: a(run: once)→b(run: once)→a yields a clear error', { timeout: 3000 }, async () => {
   // arrange
   const bar = makeBarrierSpawn();
   const { sink } = collectSink();
@@ -131,13 +131,13 @@ test('§C ciclos entre dueños: a(run: once)→b(run: once)→a da error claro',
 
   // assert
   assert.equal(r.exitCode, 1);
-  assert.match(r.report.outcomes.get('a')?.error?.message ?? '', /ciclo de espera/);
+  assert.match(r.report.outcomes.get('a')?.error?.message ?? '', /wait cycle/);
 });
 
-test('§C tandas A/B/C: el fallo de B no bloquea a C (descendiente de A)', { timeout: 3000 }, async () => {
-  // arrange — parallel(seq(A,C),B): caracteriza el IR actual; C arranca al asentar A sin esperar B
-  // (la "tanda completa" con publish en orden es el nodo futuro de REVIEW §B.3), pero el aislamiento
-  // de descendientes ya vale: B falla y C corre igual.
+test("§C batches A/B/C: failure of B does not block C (descendant of A)", { timeout: 3000 }, async () => {
+  // arrange — parallel(seq(A,C),B): characterizes the current IR; C starts when A settles without waiting for B
+  // (the "full batch" with publish in order is the future node of REVIEW §B.3), but the isolation
+  // of descendants already holds: B fails and C runs anyway.
   const bar = makeBarrierSpawn();
   const { sink } = collectSink();
 
@@ -154,7 +154,7 @@ test('§C tandas A/B/C: el fallo de B no bloquea a C (descendiente de A)', { tim
   await bar.started(2);
   bar.release('A');
   await bar.started(3);
-  assert.equal(bar.state.calls[2], 'C', 'C es descendiente solo de A');
+  assert.equal(bar.state.calls[2], 'C', 'C is a descendant of A only');
   bar.release('B', 2);
   bar.release('C');
   const r = await running;
@@ -163,11 +163,11 @@ test('§C tandas A/B/C: el fallo de B no bloquea a C (descendiente de A)', { tim
   assert.equal(r.exitCode, 1);
   const msg = r.report.outcomes.get('all')?.error?.message ?? '';
   assert.match(msg, /branchB:.*exit 2/);
-  assert.ok(!/\bC:/.test(msg), `C no debe aparecer como fallo: ${msg}`);
-  assert.equal(bar.state.calls.filter((c) => c === 'C').length, 1, 'C corrió pese al fallo de B');
+  assert.ok(!/\bC:/.test(msg), `C must not appear as a failure: ${msg}`);
+  assert.equal(bar.state.calls.filter((c) => c === 'C').length, 1, 'C ran despite the failure of B');
 });
 
-test('§C tandas A/B/C: si A falla, C se bloquea y B termina', { timeout: 3000 }, async () => {
+test('§C batches A/B/C: if A fails, C is blocked and B finishes', { timeout: 3000 }, async () => {
   // arrange
   const bar = makeBarrierSpawn();
   const { sink } = collectSink();
@@ -190,6 +190,6 @@ test('§C tandas A/B/C: si A falla, C se bloquea y B termina', { timeout: 3000 }
   // assert
   assert.equal(r.exitCode, 1);
   assert.match(r.report.outcomes.get('all')?.error?.message ?? '', /branchA:.*exit 1/);
-  assert.ok(!bar.state.calls.includes('C'), 'C (descendiente de A) queda bloqueada');
-  assert.ok(bar.state.calls.includes('B'), 'B (hermana no descendiente) corre igual');
+  assert.ok(!bar.state.calls.includes('C'), 'C (descendant of A) stays blocked');
+  assert.ok(bar.state.calls.includes('B'), 'B (non-descendant sibling) runs anyway');
 });

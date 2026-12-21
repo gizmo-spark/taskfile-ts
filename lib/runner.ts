@@ -1,6 +1,6 @@
 /**
- * Runner: fachada del motor. Compone spec + objetivos + opciones → scheduler → informe.
- * Un CLI front-end solo construye `RunOptions` y formatea el resultado.
+ * Runner: engine facade. Composes spec + targets + options → scheduler → report.
+ * A CLI front-end only builds `RunOptions` and formats the result.
  */
 import { builtinDriver, createDriverRegistry, defaultBuiltins, shellDriver } from './drivers.ts';
 import { assertNoStaticCycles, buildGraph } from './graph.ts';
@@ -13,7 +13,7 @@ import type { BuiltinTable, Dep, Driver, RunReport, Sink, SpawnFn, Taskfile, Var
 
 export type TargetSpec = Dep & { raw: string };
 
-/** `task a b K=V -- x y` (forma Task, DIF #20): tokens = targets, K=V = vars globales, post-`--` = CLI_ARGS */
+/** `task a b K=V -- x y` (Task shape, DIF #20): tokens = targets, K=V = global vars, post-`--` = CLI_ARGS */
 export function parseTargets(tokens: string[]): { targets: TargetSpec[]; cliVars: Record<string, string>; cliArgs: string[] } {
   const dash = tokens.indexOf('--');
   const head = dash === -1 ? tokens : tokens.slice(0, dash);
@@ -31,35 +31,35 @@ export function parseTargets(tokens: string[]): { targets: TargetSpec[]; cliVars
   return { targets, cliVars, cliArgs };
 }
 
-/** re-quote estilo bash para CLI_ARGS (single-quote con '' adentro) */
+/** bash-style re-quote for CLI_ARGS (single-quote with '' inside) */
 export function quoteArg(a: string): string {
   return `'${a.replace(/'/g, `'\\''`)}'`;
 }
 
 export type RunOptions = {
-  taskfile?: Taskfile;                    // programación directa (tests)
-  file?: string;                          // path explícito
-  cwd?: string;                           // raíz de búsqueda
-  parseYaml?: YamlParse;                  // inyectado (el addon trae `yaml` del CLI host)
-  locate?: LocateFn;                      // rangos AST reales opcionales (fallback: heurístico locateYaml)
-  tokens: string[];                       // args post-comando (forma Task)
+  taskfile?: Taskfile;                    // direct programming (tests)
+  file?: string;                          // explicit path
+  cwd?: string;                           // search root
+  parseYaml?: YamlParse;                  // injected (the addon brings `yaml` from the host CLI)
+  locate?: LocateFn;                      // optional real AST ranges (fallback: heuristic locateYaml)
+  tokens: string[];                       // post-command args (Task shape)
   sink: Sink;
   platform?: string;
   spawn?: SpawnFn;
   fs?: typeof import('node:fs');
-  drivers?: Record<string, Driver>;       // extensión: drivers extra sobre el registro base
-  builtins?: BuiltinTable;                // extensión: tabla de builtins propia
+  drivers?: Record<string, Driver>;       // extension: extra drivers over the base registry
+  builtins?: BuiltinTable;                // extension: own builtins table
   dry?: boolean;
   strictVars?: boolean;
   failfast?: boolean;
-  parallel?: boolean;                     // solo targets de CLI (deps siempre son paralelos)
+  parallel?: boolean;                     // only CLI targets (deps are always parallel)
   concurrency?: number;
-  maxCallsPerName?: number;          // guard anti-recursión (default 1000)
+  maxCallsPerName?: number;          // anti-recursion guard (default 1000)
   silent?: boolean;
   silentTasks?: string[];
-  exitCodePassthrough?: boolean;          // -x: status real del hijo vs simbólico
-  trace?: (ev: import('./interpreter/loop.ts').TraceEvent) => void;  // ⚙️ trazas del loop (web/sim)
-  hooks?: Record<string, (ev: import('./interpreter/loop.ts').TraceEvent) => void>;  // A3 oyentes (ADR-011)
+  exitCodePassthrough?: boolean;          // -x: real child status vs symbolic
+  trace?: (ev: import('./interpreter/loop.ts').TraceEvent) => void;  // ⚙️ loop traces (web/sim)
+  hooks?: Record<string, (ev: import('./interpreter/loop.ts').TraceEvent) => void>;  // A3 listeners (ADR-011)
 };
 
 export type RunResult = { report: RunReport; exitCode: number; taskfile: Taskfile; usedFile?: string };
@@ -69,24 +69,24 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   let usedFile: string | undefined;
   if (!taskfile) {
     const found = findTaskfile(opts.file, opts.cwd ?? process.cwd());
-    if (!found) throw new Error('No se encontró Taskfile.yml/.yaml (probá --file, o creá uno — ver examples/).');
-    taskfile = loadFromText(found.text, opts.parseYaml ?? (() => { throw new Error('parseYaml no inyectado: el addon debe traer `yaml` del CLI host'); }), found.path, opts.locate);
+    if (!found) throw new Error('No Taskfile.yml/.yaml found (try --file, or create one — see examples/).');
+    taskfile = loadFromText(found.text, opts.parseYaml ?? (() => { throw new Error('parseYaml not injected: the addon must bring `yaml` from the host CLI'); }), found.path, opts.locate);
     usedFile = found.path;
   }
   assertNoStaticCycles(taskfile);
-  buildGraph(taskfile);   // valida que existan los targets de deps/task-refs (SpecError si no)
+  buildGraph(taskfile);   // validates that the deps/task-ref targets exist (SpecError if not)
 
   const { targets, cliVars, cliArgs } = parseTargets(opts.tokens);
   if (targets.length === 0) {
-    // semántica Task: sin target corre "default" si existe
+    // Task semantics: without a target it runs "default" if it exists
     if (taskfile.tasks.default) targets.push({ task: 'default', vars: {}, raw: 'default' });
-    else throw new Error(`no hay target; disponibles: ${Object.keys(taskfile.tasks).slice(0, 8).join(', ') || '(taskfile vacío)'}`);
+    else throw new Error(`no target; available: ${Object.keys(taskfile.tasks).slice(0, 8).join(', ') || '(empty taskfile)'}`);
   }
 
-  // K=V de CLI → vars del TASKFILE (capa 4 — por debajo de vars: de cada task, DIF #6)
+  // K=V from CLI → TASKFILE vars (layer 4 — below each task's vars:, DIF #6)
   taskfile = { ...taskfile, vars: { ...taskfile.vars, ...cliVars } };
 
-  // dotenv raíz: alimenta el ENV del hijo (el driver ya evita pisar claves existentes)
+  // root dotenv: feeds the child ENV (the driver already avoids overwriting existing keys)
   if (taskfile.dotenv?.length) {
     taskfile = { ...taskfile, env: { ...loadDotenv(taskfile.dotenv), ...taskfile.env } };
   }
@@ -127,7 +127,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
 
   const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks });
   let exitCode = 0;
-  for (const outcome of report.invocations ?? report.outcomes.values()) {   // B6: orden de invocación
+  for (const outcome of report.invocations ?? report.outcomes.values()) {   // B6: invocation order
     if (outcome.status === 'failed') {
       exitCode = opts.exitCodePassthrough && outcome.error?.kind === 'exit' ? outcome.error.exitCode : 1;
       break;

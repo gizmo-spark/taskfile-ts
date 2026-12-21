@@ -1,7 +1,7 @@
 /**
- * Visitor de estrategias (§L.2): una por kind de nodo, despachadas por LOOKUP desde loop.ts
- * (lint lo vigila: prohibido switch/`kind ===` en el intérprete). Las estrategias NO ejecutan:
- * devuelven Cmd del set cerrado; el core aplica leases, dedup, cancelación y tiempos.
+ * Strategy visitor (§L.2): one per node kind, dispatched by LOOKUP from loop.ts
+ * (the lint watches it: switch/`kind ===` forbidden in the interpreter). Strategies do NOT execute:
+ * they return Cmds from the closed set; the core applies leases, dedup, cancellation and timings.
  */
 import { renderStepCompiled } from '../compile.ts';
 import type { StepResult } from '../types.ts';
@@ -13,7 +13,7 @@ export type NodeStatus = 'done' | 'failed' | 'skipped' | 'aborted';
 
 export type NodeResult = {
   status: NodeStatus;
-  kind?: 'exit' | 'timeout' | 'engine' | 'abort';   // B3: viaja intacto hoja→raíz
+  kind?: 'exit' | 'timeout' | 'engine' | 'abort';   // B3: travels intact leaf→root
   exitCode: number;
   message?: string;
 };
@@ -22,9 +22,9 @@ export type Frame = {
   id: number;
   node: Node;
   parent?: Frame;
-  taskName: string;          // prefijo de output (heredado del ancestro 'task')
+  taskName: string;          // output prefix (inherited from the ancestor 'task')
   state: Record<string, unknown>;
-  childIds: number[];        // subárbol vivo, para deadline/failfast (kill en cascada)
+  childIds: number[];        // live subtree, for deadline/failfast (cascade kill)
   timer?: ReturnType<typeof setTimeout>;
 };
 
@@ -60,7 +60,7 @@ export function nodeLabel(node: Node): string {
   return labels[node.kind]();
 }
 
-/** ---------------- seq: cmds secuenciales, corto ante fallo definitivo ---------------- */
+/** ---------------- seq: sequential cmds, short-circuit on definitive failure ---------------- */
 const seqStrategy = {
   start(f: Frame, _svc: Svc): Cmd[] {
     if (f.node.kind !== 'seq') return [];
@@ -74,7 +74,7 @@ const seqStrategy = {
     const i = Number(f.state.i ?? 0);
     const childLabel = nodeLabel(ev.child.node);
     if (ev.result.status === 'failed') {
-      return [{ op: 'finish', result: { ...ev.result, message: `cmds[${i}] (${childLabel}): ${ev.result.message ?? 'fallo'}` } }];
+      return [{ op: 'finish', result: { ...ev.result, message: `cmds[${i}] (${childLabel}): ${ev.result.message ?? 'failure'}` } }];
     }
     f.state.i = i + 1;
     const next = f.node.items[i + 1];
@@ -82,7 +82,7 @@ const seqStrategy = {
   },
 };
 
-/** ------------- parallel: todos en vuelo; join en orden de DECLARACIÓN (no llegada) ------------- */
+/** ------------- parallel: all in flight; join in DECLARATION order (not arrival) ------------- */
 const parallelStrategy = {
   start(f: Frame, _svc: Svc): Cmd[] {
     if (f.node.kind !== 'parallel') return [];
@@ -101,20 +101,20 @@ const parallelStrategy = {
     const results = f.state.results as Map<number, NodeResult>;
     const failures = [...results.entries()].filter(([, r]) => r.status === 'failed').sort((a, b) => a[0] - b[0]);
     if (!failures.length) return [{ op: 'finish', result: done() }];
-    // failfast: las causas reales ganan; los abortos secundarios (B A1) no desplazan el diagnóstico
-    const rep = svc.failfast ? failures.filter(([, r]) => r.message !== 'cancelado (failfast)') : failures;
+    // failfast: the real causes win; secondary aborts (B A1) do not displace the diagnosis
+    const rep = svc.failfast ? failures.filter(([, r]) => r.message !== 'canceled (failfast)') : failures;
     const chosen = rep.length ? rep : failures;
-    // el nombre se resuelve por el índice ORIGINAL del ítem (no por la posición entre fallos)
+    // the name is resolved by the ORIGINAL index of the item (not by the position among failures)
     const msgs = chosen.map(([idx, r]) => {
       const item = f.node.kind === 'parallel' ? f.node.items[idx] : undefined;
       const name = item && item.kind === 'call' ? item.target : nodeLabel(item ?? { kind: 'seq', items: [] } as Node);
-      return `${name}: ${r.message ?? 'fallo'}`;
+      return `${name}: ${r.message ?? 'failure'}`;
     });
-    return [{ op: 'finish', result: failed('engine', 1, `deps fallaron (${chosen.length}): ${msgs.join(' | ')}`) }];
+    return [{ op: 'finish', result: failed('engine', 1, `deps failed (${chosen.length}): ${msgs.join(' | ')}`) }];
   },
 };
 
-/** ---------------- guard: platforms/if → skip silencioso (= success) ---------------- */
+/** ---------------- guard: platforms/if → silent skip (= success) ---------------- */
 const guardStrategy = {
   start(f: Frame, svc: Svc): Cmd[] {
     if (f.node.kind !== 'guard') return [];
@@ -122,7 +122,7 @@ const guardStrategy = {
     if (t.type === 'platforms') {
       return t.accepts.includes(svc.platform) ? [{ op: 'schedule', nodes: [f.node.body] }] : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
     }
-    if (svc.dry) return [{ op: 'schedule', nodes: [f.node.body] }];   // dry: no spawnea probes (B4)
+    if (svc.dry) return [{ op: 'schedule', nodes: [f.node.body] }];   // dry: does not spawn probes (B4)
     return [{ op: 'probe', test: t }];
   },
   event(f: Frame, ev: Ev, _svc: Svc): Cmd[] {
@@ -136,7 +136,7 @@ const guardStrategy = {
   },
 };
 
-/** ---------------- expand: for: perezoso, ITEM/KEY por iteración ---------------- */
+/** ---------------- expand: for: lazy, ITEM/KEY per iteration ---------------- */
 const expandStrategy = {
   start(f: Frame, _svc: Svc): Cmd[] {
     if (f.node.kind !== 'expand') return [];
@@ -150,7 +150,7 @@ const expandStrategy = {
     const items = f.state.items as unknown[];
     const i = Number(f.state.i ?? 0);
     if (i >= items.length) return [{ op: 'finish', result: done() }];
-    const item = (items[i] ?? '') as import('../types.ts').VarValue;   // items viene del scope: VarValue por construcción
+    const item = (items[i] ?? '') as import('../types.ts').VarValue;   // items comes from the scope: VarValue by construction
     const rendered = renderStepCompiled({ ...f.node.raw, for: undefined }, { ...f.node.scope, ITEM: item, KEY: String(i) }, f.node.ctx, f.node.baseDir, `${f.node.where} (ITEM=${String(item)})`);
     return [{ op: 'schedule', nodes: [stepNode(rendered, `${f.node.where}[${i}]`, f.node.baseDir, f.node.envChain, f.node.fallbackIgnore)] }];
   },
@@ -162,7 +162,7 @@ const expandStrategy = {
   },
 };
 
-/** ---------------- call: join al core (dedup/ciclos los decide loop.ts) ---------------- */
+/** ---------------- call: join into the core (dedup/cycles are decided by loop.ts) ---------------- */
 const callStrategy = {
   start(f: Frame): Cmd[] {
     if (f.node.kind !== 'call') return [];
@@ -175,7 +175,7 @@ const callStrategy = {
   },
 };
 
-/** ---------------- effect: eco + spawn (dry corta antes) + ignoreError local ---------------- */
+/** ---------------- effect: echo + spawn (dry cuts before) + local ignoreError ---------------- */
 const effectStrategy = {
   start(f: Frame, svc: Svc): Cmd[] {
     if (f.node.kind !== 'effect') return [];
@@ -194,16 +194,16 @@ const effectStrategy = {
     if (ev.result.ok) return [{ op: 'finish', result: done() }];
     if (step.ignoreError && (ev.result.kind === 'exit' || ev.result.kind === 'timeout')) {
       return [
-        { op: 'echo', text: `⚠ cmds ignorado (${ev.result.kind}): ${ev.result.message}`, force: true },
+        { op: 'echo', text: `⚠ cmds ignored (${ev.result.kind}): ${ev.result.message}`, force: true },
         { op: 'finish', result: done() },
       ];
     }
-    // B3: el kind original (exit|timeout|engine) viaja intacto hacia el padre
+    // B3: the original kind (exit|timeout|engine) travels intact toward the parent
     return [{ op: 'finish', result: failed(ev.result.kind, ev.result.exitCode, ev.result.message) }];
   },
 };
 
-/** ---------------- task: guard → deps (paralelo) → body (seq) ---------------- */
+/** ---------------- task: guard → deps (parallel) → body (seq) ---------------- */
 const taskStrategy = {
   start(f: Frame, svc: Svc): Cmd[] {
     if (f.node.kind !== 'task') return [];
@@ -233,7 +233,7 @@ const taskStrategy = {
     if (ev.type !== 'childDone') return [];
     if (f.state.phase === 'deps') {
       if (ev.result.status === 'failed') {
-        return [{ op: 'finish', result: { ...ev.result, message: ev.result.message ?? 'deps fallaron' } }];
+        return [{ op: 'finish', result: { ...ev.result, message: ev.result.message ?? 'deps failed' } }];
       }
       return this.body(f);
     }
@@ -241,7 +241,7 @@ const taskStrategy = {
   },
 };
 
-/** dispatch: el único mecanismo de selección de estrategia (§L.2) */
+/** dispatch: the only strategy-selection mechanism (§L.2) */
 export const STRATEGIES: Record<Node['kind'], { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }> = {
   seq: seqStrategy,
   parallel: parallelStrategy,

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Genera web/sim/traces.json ejecutando escenarios REALES del motor (lib/) con spawn falso y
- * tiempos determinísticos. La web sim/ solo reproduce estas trazas: si el engine cambia, se
- * regenera y el diff del JSON es el informe. Uso: node tools/gen-traces.mjs
+ * Generates web/sim/traces.json by running REAL scenarios of the engine (lib/) with a fake spawn and
+ * deterministic times. The web sim/ only replays these traces: if the engine changes, it is
+ * regenerated and the JSON diff is the report. Usage: node tools/gen-traces.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,24 +39,24 @@ function makeSpawn() {
 const scenarios = [
   {
     id: 'dedup',
-    title: 'Dedup ⚙️: run: once, dueño y joiner',
-    desc: 'x e y piden "shared" (once 🖥): x es dueño (ejecuta), y es joiner (hereda el resultado sin ejecutar).',
+    title: 'Dedup ⚙️: run: once, owner and joiner',
+    desc: 'x and y request "shared" (once 🖥): x is the owner (executes), y is a joiner (inherits the result without executing).',
     yaml: `version: '3'\ntasks:\n  all:\n    deps: [x, y]\n  x:\n    cmds: [{ task: shared }]\n  y:\n    cmds: [{ task: shared }]\n  shared:\n    run: once\n    cmds:\n      - sleep 0.05\n      - echo compile`,
     tasks: { all: { deps: ['x', 'y'] }, x: { cmds: [{ task: 'shared' }] }, y: { cmds: [{ task: 'shared' }] }, shared: { run: 'once', cmds: ['sleep 0.05', 'echo compile'] } },
     target: 'all',
   },
   {
     id: 'order',
-    title: 'Orden declarativo ⚙️: dos deps fallan, sin failfast',
-    desc: 'r2 falla primero (10ms) pero r1 también termina su carrera (60ms): el error informa en el ORDEN en que se declararon las deps, no de llegada.',
+    title: 'Declarative order ⚙️: two deps fail, no failfast',
+    desc: 'r2 fails first (10ms) but r1 also finishes its run (60ms): the error reports in the order the deps were DECLARED, not by arrival.',
     yaml: `version: '3'\ntasks:\n  all:\n    deps: [r1, r2]\n  r1:\n    cmds:\n      - sleep 0.06\n      - exit 1\n  r2:\n    cmds:\n      - exit 2`,
     tasks: { all: { deps: ['r1', 'r2'] }, r1: { cmds: ['sleep 0.06', 'exit 1'] }, r2: { cmds: ['exit 2'] } },
     target: 'all',
   },
   {
     id: 'expand',
-    title: 'For 🖥 perezoso ⚙️ + guard platforms',
-    desc: 'El nodo expand itera SERVICES generando un efecto por ítem en el loop (no clona el plan); el cmd con platforms: incompatibles se salta en silencio (guard).',
+    title: 'Lazy For 🖥 ⚙️ + platforms guard',
+    desc: 'The expand node iterates SERVICES generating one effect per item in the loop (it does not clone the plan); the cmd with incompatible platforms: is silently skipped (guard).',
     yaml: `version: '3'\nvars:\n  SERVICES: [auth, billing]\ntasks:\n  deploy:\n    cmds:\n      - cmd: echo item={{.ITEM}}\n        for: { var: SERVICES }\n      - cmd: echo solo-win\n        platforms: [windows/amd64]`,
     tasks: { deploy: { cmds: [{ cmd: 'echo item={{.ITEM}}', for: { var: 'SERVICES' } }, { cmd: 'echo solo-win', platforms: ['windows/amd64'] }] } },
     target: 'deploy',
@@ -94,4 +94,4 @@ for (const sc of scenarios) {
 }
 
 fs.writeFileSync(OUT, JSON.stringify({ generated: new Date().toISOString(), scenarios: results }, null, 1));
-console.log('traces →', OUT, '| escenarios:', results.map((s) => `${s.id}:${s.events.length}ev`).join(' '));
+console.log('traces →', OUT, '| scenarios:', results.map((s) => `${s.id}:${s.events.length}ev`).join(' '));

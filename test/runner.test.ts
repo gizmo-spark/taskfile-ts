@@ -11,7 +11,7 @@ function quietSink(): { sink: Sink; lines: string[] } {
 
 const tf = (tasks: unknown, extra = {}) => validate({ version: '3', tasks, ...extra });
 
-test('deps corren EN PARALELO y cmds de cada una en secuencia', async () => {
+test('deps run IN PARALLEL and cmds of each one in sequence', async () => {
   const { spawn, state } = makeSpawn(scriptBehavior);
   const { sink } = quietSink();
   const res = await run({
@@ -23,47 +23,47 @@ test('deps corren EN PARALELO y cmds de cada una en secuencia', async () => {
     tokens: ['all'], sink, spawn,
   });
   assert.equal(res.exitCode, 0);
-  assert.equal(state.maxActive, 2, 'las dos deps debieron solaparse');
+  assert.equal(state.maxActive, 2, 'the two deps should have overlapped');
   assert.ok(res.report.outcomes.get('all')?.status === 'done');
 });
 
-test('default sin failfast: hermano termina, errores en orden de declaración', async () => {
+test('default without failfast: sibling finishes, errors in declaration order', async () => {
   const { spawn, state } = makeSpawn((script) => {
     if (script === 'exit 3') return { code: 3 };
-    if (script === 'echo terminé') return { delay: 40, out: 'terminé\n' };
+    if (script === 'echo finished') return { delay: 40, out: 'finished\n' };
     return scriptBehavior(script);
   });
   const { sink, lines } = quietSink();
   const res = await run({
-    taskfile: tf({ all: { deps: ['roto', 'lento'] }, roto: { cmds: ['exit 3'] }, lento: { cmds: ['echo terminé'] } }),
+    taskfile: tf({ all: { deps: ['roto', 'lento'] }, roto: { cmds: ['exit 3'] }, lento: { cmds: ['echo finished'] } }),
     tokens: ['all'], sink, spawn,
   });
   assert.equal(res.exitCode, 1);
-  assert.ok(lines.some((l) => l.includes('terminé')), 'el hermano lento NO fue cancelado (semántica Task)');
+  assert.ok(lines.some((l) => l.includes('finished')), 'the slow sibling was NOT canceled (Task semantics)');
   const join = res.report.outcomes.get('all')?.error?.message ?? '';
-  assert.match(join, /roto:.*lento|roto:/); // presente el del dep fallado
+  assert.match(join, /roto:.*lento|roto:/); // the one of the failed dep is present
   assert.ok(join.indexOf('roto') < join.length);
   void state;
 });
 
-test('run: once dedup por nombre (ignora vars); always no dedup', async () => {
+test('run: once dedup by name (ignores vars); always no dedup', async () => {
   const once = makeSpawn(scriptBehavior);
   const r1 = await run({
-    taskfile: tf({ all: { deps: ['w', 'w2'] }, w: { run: 'once', cmds: ['echo x'] }, w2: { deps: ['w'], vars: { Q: 'distintas' } } }),
+    taskfile: tf({ all: { deps: ['w', 'w2'] }, w: { run: 'once', cmds: ['echo x'] }, w2: { deps: ['w'], vars: { Q: 'other' } } }),
     tokens: ['all'], sink: quietSink().sink, spawn: once.spawn,
   });
   assert.equal(r1.exitCode, 0);
-  assert.equal(once.state.calls.filter((c) => c === 'echo x').length, 1, 'once: una sola ejecución');
+  assert.equal(once.state.calls.filter((c) => c === 'echo x').length, 1, 'once: a single execution');
 
   const always = makeSpawn(scriptBehavior);
   await run({
     taskfile: tf({ all: { deps: ['w', 'w2'] }, w: { cmds: ['echo x'] }, w2: { deps: ['w'] } }),
     tokens: ['all'], sink: quietSink().sink, spawn: always.spawn,
   });
-  assert.equal(always.state.calls.filter((c) => c === 'echo x').length, 2, 'always (default): corre las dos veces');
+  assert.equal(always.state.calls.filter((c) => c === 'echo x').length, 2, 'always (default): runs both times');
 });
 
-test('ignore_error amordaza exit pero NO engine; builtin desconocido propaga', async () => {
+test('ignore_error muzzles exit but NOT engine; unknown builtin propagates', async () => {
   const { spawn } = makeSpawn(scriptBehavior);
   const { sink, lines } = quietSink();
   const res = await run({
@@ -72,10 +72,10 @@ test('ignore_error amordaza exit pero NO engine; builtin desconocido propaga', a
   });
   assert.ok(lines.some((l) => l.includes('sigue')));
   assert.equal(res.exitCode, 1);
-  assert.match(res.report.outcomes.get('a')?.error?.message ?? '', /builtin desconocido/);
+  assert.match(res.report.outcomes.get('a')?.error?.message ?? '', /unknown builtin/);
 });
 
-test('guard MaximumTaskCall: recursión por task-ref corta con error claro', async () => {
+test('MaximumTaskCall guard: recursion via task-ref cuts with a clear error', async () => {
   const { spawn } = makeSpawn(scriptBehavior);
   const res = await run({
     taskfile: tf({ loop: { cmds: [{ task: 'loop' }] } }),
@@ -85,16 +85,16 @@ test('guard MaximumTaskCall: recursión por task-ref corta con error claro', asy
   assert.match(res.report.outcomes.get('loop')?.error?.message ?? '', /MaximumTaskCall/);
 });
 
-test('--dry no ejecuta nada pero imprime los cmds', async () => {
+test('--dry executes nothing but prints the cmds', async () => {
   const { spawn, state } = makeSpawn(scriptBehavior);
   const { sink, lines } = quietSink();
   const res = await run({ taskfile: tf({ a: { cmds: ['echo real'] } }), tokens: ['a'], sink, spawn, dry: true });
   assert.equal(res.exitCode, 0);
-  assert.equal(state.calls.length, 0, 'dry no spawnea');
+  assert.equal(state.calls.length, 0, 'dry does not spawn');
   assert.ok(lines.some((l) => l.includes('$ echo real')));
 });
 
-test('for: {var:} se expande en compile (N spawns con ITEM)', async () => {
+test('for: {var:} expands at compile (N spawns with ITEM)', async () => {
   const { spawn, state } = makeSpawn(scriptBehavior);
   const { sink } = quietSink();
   const res = await run({
@@ -105,7 +105,7 @@ test('for: {var:} se expande en compile (N spawns con ITEM)', async () => {
   assert.deepEqual(state.calls, ['echo s=x', 'echo s=y', 'echo s=z']);
 });
 
-test('vars: capas — task gana a CLI; CLI llega a task sin su var', async () => {
+test('vars: layers — task beats CLI; CLI reaches a task without its var', async () => {
   const { spawn, state } = makeSpawn((script) => (script.startsWith('echo') ? { out: script + '\n' } : undefined));
   const { sink } = quietSink();
   await run({
@@ -116,24 +116,24 @@ test('vars: capas — task gana a CLI; CLI llega a task sin su var', async () =>
     }, { vars: { GANA: 'taskfile' } }),
     tokens: ['t', 'g', 'h', 'GANA=cli', 'SOLOCLI=cli-only'], sink, spawn,
   });
-  assert.ok(state.calls.includes('echo GANA=task'), 'vars de la task ganan a las de CLI');
-  assert.ok(state.calls.includes('echo GANA=cli'), 'CLI pisa la var del taskfile para tasks sin su vars:');
-  assert.ok(state.calls.includes('echo SOLOCLI=cli-only'), 'K=V de CLI define vars nuevas');
+  assert.ok(state.calls.includes('echo GANA=task'), 'the task vars beat the CLI ones');
+  assert.ok(state.calls.includes('echo GANA=cli'), 'CLI overwrites the taskfile var for tasks without their vars:');
+  assert.ok(state.calls.includes('echo SOLOCLI=cli-only'), 'K=V from CLI defines new vars');
 });
 
-test('sh: cache por cadena = 1 spawn; CLI_ARGS queda citeado', async () => {
+test('sh: cache per string = 1 spawn; CLI_ARGS stays quoted', async () => {
   const { spawn, state } = makeSpawn((script) =>
-    script === 'echo din' ? { out: 'DIN\n' } : scriptBehavior(script));
+    script === 'echo dyn' ? { out: 'DIN\n' } : scriptBehavior(script));
   const { sink } = quietSink();
   await run({
-    taskfile: tf({ a: { vars: { V1: { sh: 'echo din' }, V2: { sh: 'echo din' } }, cmds: ['echo {{.V1}}-{{.V2}}', 'echo cli={{.CLI_ARGS}}'] } }),
-    tokens: ['a', '--', 'un dos', 'tres'], sink, spawn,
+    taskfile: tf({ a: { vars: { V1: { sh: 'echo dyn' }, V2: { sh: 'echo dyn' } }, cmds: ['echo {{.V1}}-{{.V2}}', 'echo cli={{.CLI_ARGS}}'] } }),
+    tokens: ['a', '--', 'one two', 'three'], sink, spawn,
   });
-  assert.equal(state.calls.filter((c) => c === 'echo din').length, 1, 'cache por cadena (DIF #8)');
-  assert.ok(state.calls.some((c) => c.includes(`'un dos' 'tres'`)), 'CLI_ARGS re-quoteado');
+  assert.equal(state.calls.filter((c) => c === 'echo dyn').length, 1, 'cache per string (DIF #8)');
+  assert.ok(state.calls.some((c) => c.includes(`'one two' 'three'`)), 'CLI_ARGS re-quoted');
 });
 
-test('platforms mismatch = skip silencioso success; builtin sleep y write con fs falso', async () => {
+test('platforms mismatch = silent skip success; builtin sleep and write with fake fs', async () => {
   const { spawn, state } = makeSpawn(scriptBehavior);
   const written: Array<[string, string]> = [];
   const fakeFs = { promises: { mkdir: async () => {}, writeFile: async (p: string, c: string) => { written.push([p, c]); } } };
@@ -141,25 +141,25 @@ test('platforms mismatch = skip silencioso success; builtin sleep y write con fs
   const res = await run({
     taskfile: tf({
       raro: { platforms: ['plan9/xyz'], cmds: ['echo no-corre'] },
-      mix: { cmds: [{ cmd: 'echo no', platforms: ['plan9/xyz'] }, { builtin: 'sleep', args: { ms: 5 } }, { builtin: 'write', args: { path: 'a/b.txt', content: 'hola {{.X}}' } }] },
-    }, { vars: { X: 'mundo' } }),
+      mix: { cmds: [{ cmd: 'echo no', platforms: ['plan9/xyz'] }, { builtin: 'sleep', args: { ms: 5 } }, { builtin: 'write', args: { path: 'a/b.txt', content: 'hello {{.X}}' } }] },
+    }, { vars: { X: 'world' } }),
     tokens: ['raro', 'mix'], sink, spawn, platform: 'linux/x64', cwd: '/', fs: fakeFs as never,
   });
   assert.equal(res.exitCode, 0);
   assert.equal(res.report.outcomes.get('raro')?.status, 'skipped-platform');
   assert.ok(!state.calls.includes('echo no'));
-  assert.deepEqual(written, [['/a/b.txt', 'hola mundo']]);
+  assert.deepEqual(written, [['/a/b.txt', 'hello world']]);
 });
 
-test('sin target corre la task default (semántica Task)', async () => {
+test('no target runs the default task (Task semantics)', async () => {
   const { spawn, state } = makeSpawn(scriptBehavior);
   const { sink } = quietSink();
-  const res = await run({ taskfile: tf({ default: { cmds: ['echo soy-default'] }, otra: { cmds: ['echo no'] } }), tokens: [], sink, spawn });
+  const res = await run({ taskfile: tf({ default: { cmds: ['echo i-am-default'] }, otra: { cmds: ['echo no'] } }), tokens: [], sink, spawn });
   assert.equal(res.exitCode, 0);
-  assert.ok(state.calls.includes('echo soy-default'));
+  assert.ok(state.calls.includes('echo i-am-default'));
 });
 
-test('concurrency=1 serializa todo (semáforo sin deadlock en cadena de deps)', async () => {
+test('concurrency=1 serializes everything (semaphore without deadlock in a dep chain)', async () => {
   const { spawn, state } = makeSpawn(scriptBehavior);
   const { sink } = quietSink();
   const res = await run({
@@ -170,7 +170,7 @@ test('concurrency=1 serializa todo (semáforo sin deadlock en cadena de deps)', 
   assert.equal(state.maxActive, 1);
 });
 
-test('timeout del step → kind timeout, exit 124', async () => {
+test('step timeout → kind timeout, exit 124', async () => {
   const { spawn, state } = makeSpawn(() => ({ delay: 500 }));
   const { sink } = quietSink();
   const res = await run({

@@ -1,4 +1,4 @@
-/** dotenv mínimamente fiel (fase 2 del roadmap): KEY=VALUE, export opcional, comillas, comentarios, ~/$HOME. */
+/** minimally faithful dotenv (phase 2 of the roadmap): KEY=VALUE, optional export, quotes, comments, ~/$HOME. */
 import { existsSync, readFileSync } from 'node:fs';
 
 export function expandHome(p: string): string {
@@ -22,7 +22,7 @@ export function parseDotenv(text: string): Record<string, string> {
   return out;
 }
 
-/** devuelve los pares de todos los archivos existentes (los posteriores no pisan a los previos: orden de lista) */
+/** returns the pairs of all existing files (later ones do not overwrite earlier ones: list order) */
 export function loadDotenv(paths: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const p of paths) {

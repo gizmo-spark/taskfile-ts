@@ -1,8 +1,8 @@
-/** Errores del motor, con camino (path) dentro del spec para mensajes tipo Task (línea/columna las agrega el loader de YAML). */
+/** Engine errors, with a path inside the spec for Task-style messages (line/column are added by the YAML loader). */
 export class SpecError extends Error {
   readonly path: string;
   constructor(message: string, path = '', located = false) {
-    super(path && !located ? `${message} (en ${path})` : message);
+    super(path && !located ? `${message} (in ${path})` : message);
     this.name = 'SpecError';
     this.path = path;
   }
@@ -11,13 +11,13 @@ export class SpecError extends Error {
 export class CycleError extends Error {
   readonly chain: string[];
   constructor(chain: string[]) {
-    super(`ciclo de dependencias: ${chain.join(' → ')}`);
+    super(`dependency cycle: ${chain.join(' → ')}`);
     this.name = 'CycleError';
     this.chain = chain;
   }
 }
 
-/** Fallo de ejecución de una task (envoltura por nivel, estilo TaskRunError de go-task). */
+/** Execution failure of a task (wrapper per level, TaskRunError style from go-task). */
 export class TaskRunError extends Error {
   readonly task: string;
   readonly cause: unknown;

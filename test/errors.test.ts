@@ -9,7 +9,7 @@ import { collectSink, makeSpawn, scriptBehavior } from './harness.ts';
 
 const tf = (tasks: unknown, extra = {}) => validate({ version: '3', tasks, ...extra });
 
-test('A4 snippet: el error de spec muestra la línea fuente y el caret en la columna', () => {
+test('A4 snippet: the spec error shows the source line and the caret at the column', () => {
   // arrange
   const text = 'version: "3"\ntasks:\n  rota:\n    cmdss: []\n  otra: {}\n';
   const parse = () => ({ version: '3', tasks: { rota: { cmdss: [] }, otra: {} } });
@@ -19,17 +19,17 @@ test('A4 snippet: el error de spec muestra la línea fuente y el caret en la col
   try { loadFromText(text, parse, '/demo/Taskfile.yml'); } catch (e) { message = (e as Error).message; }
 
   // assert
-  assert.match(message, /clave desconocida "cmdss"/);
-  assert.match(message, /línea 4, col 5/);
+  assert.match(message, /unknown key "cmdss"/);
+  assert.match(message, /line 4, col 5/);
   const lines = message.split('\n');
   const sourceIdx = lines.findIndex((l) => l.includes('cmdss: []'));
-  assert.ok(sourceIdx >= 0, `falta la línea fuente en:\n${message}`);
+  assert.ok(sourceIdx >= 0, `source line missing in:\n${message}`);
   const caretIdx = lines.findIndex((l) => l.trim() === '^');
-  assert.equal(caretIdx, sourceIdx + 1, 'el caret va justo debajo de la línea fuente');
-  assert.equal(lines[caretIdx]!.indexOf('^'), lines[sourceIdx]!.indexOf('cmdss'), 'caret alineado a la clave');
+  assert.equal(caretIdx, sourceIdx + 1, 'the caret goes right below the source line');
+  assert.equal(lines[caretIdx]!.indexOf('^'), lines[sourceIdx]!.indexOf('cmdss'), 'caret aligned to the key');
 });
 
-test('A4 locateYaml: paths con cmd indexado apuntan a cmds en vez de quedar en tasks', () => {
+test('A4 locateYaml: paths with an indexed cmd point to cmds instead of staying in tasks', () => {
   // arrange
   const text = 'version: "3"\ntasks:\n  a:\n    cmds:\n      - echo ok\n      - typos: 1\n';
 
@@ -41,7 +41,7 @@ test('A4 locateYaml: paths con cmd indexado apuntan a cmds en vez de quedar en t
   assert.equal(at.col, 5);
 });
 
-test('A4 locateDoc: rangos AST exactos aun con índices de lista', () => {
+test('A4 locateDoc: exact AST ranges even with list indexes', () => {
   // arrange
   const text = "version: '3'\ntasks:\n  a:\n    cmds:\n      - cmd: echo\n      - typos: 1\n";
   const keyAt = (needle: string, value: unknown): { value: unknown; range: [number, number, number] } => {
@@ -84,12 +84,12 @@ test('A4 locateDoc: rangos AST exactos aun con índices de lista', () => {
 
   // assert
   assert.equal(at.line, 6);
-  assert.equal(at.col, 9, 'columna real de typos');
+  assert.equal(at.col, 9, 'real column of typos');
 });
 
-test('A4 loadFromText: usa el locator AST inyectado cuando está disponible', () => {
+test('A4 loadFromText: uses the injected AST locator when available', () => {
   // arrange
-  const text = 'linea1\nlinea2\ntasks:\n  rota: {}\n';
+  const text = 'line1\nline2\ntasks:\n  rota: {}\n';
   const parse = () => ({ version: '3', tasks: { rota: { cmdss: [] } } });
   const fakeLocate = () => ({ line: 2, col: 1 });
 
@@ -98,11 +98,11 @@ test('A4 loadFromText: usa el locator AST inyectado cuando está disponible', ()
   try { loadFromText(text, parse, '/demo/Taskfile.yml', fakeLocate); } catch (e) { message = (e as Error).message; }
 
   // assert
-  assert.match(message, /línea 2, col 1/);
-  assert.ok(message.includes('  linea2'), message);
+  assert.match(message, /line 2, col 1/);
+  assert.ok(message.includes('  line2'), message);
 });
 
-test('builtin sleep respeta signal: abortar corta la espera sin cumplir los ms', async () => {
+test('builtin sleep honors signal: aborting cuts the wait without fulfilling the ms', async () => {
   // arrange
   const sleep = defaultBuiltins().sleep!;
   const ac = new AbortController();
@@ -115,10 +115,10 @@ test('builtin sleep respeta signal: abortar corta la espera sin cumplir los ms',
 
   // assert
   assert.equal(r.ok, false);
-  assert.ok(Date.now() - t0 < 1000, 'no esperó los 5000ms');
+  assert.ok(Date.now() - t0 < 1000, 'it did not wait the 5000ms');
 });
 
-test('failfast corta un builtin sleep en vuelo (signal cableado por el loop)', { timeout: 3000 }, async () => {
+test('failfast cuts an in-flight builtin sleep (signal wired by the loop)', { timeout: 3000 }, async () => {
   // arrange
   const spawn = makeSpawn(scriptBehavior).spawn;
   const { sink } = collectSink();
@@ -132,6 +132,6 @@ test('failfast corta un builtin sleep en vuelo (signal cableado por el loop)', {
 
   // assert
   assert.equal(r.exitCode, 1);
-  assert.ok(Date.now() - t0 < 1000, 'el sleep no debe demorar la corrida');
+  assert.ok(Date.now() - t0 < 1000, 'the sleep must not delay the run');
   assert.match(r.report.outcomes.get('all')?.error?.message ?? '', /exit 2/);
 });

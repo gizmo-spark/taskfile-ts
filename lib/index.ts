@@ -1,4 +1,4 @@
-/** API pública del motor (lo que consume `plugins/`). Todo efecto entra por opciones inyectadas. */
+/** Public API of the engine (what `plugins/` consumes). Every effect enters through injected options. */
 export type * from './types.ts';
 export { validate, takeWarnings } from './validate.ts';
 export { loadFromText, type YamlParse } from './spec.ts';
@@ -14,3 +14,4 @@ export { createDriverRegistry, shellDriver, builtinDriver, defaultBuiltins, defa
 export { render } from './template.ts';
 export { SpecError, CycleError, TaskRunError } from './errors.ts';
 export { version } from './meta.ts';
+export { lintProject, type LintResult, type Violation } from './lint.ts';

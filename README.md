@@ -2,53 +2,53 @@
 
 [![ci](https://github.com/gizmo-spark/taskfile-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/gizmo-spark/taskfile-ts/actions/workflows/ci.yml)
 
-Port del core de **Taskfile** (go-task) a TypeScript/Node, más un superset propio para recetas
-replicables:
+Port of the **Taskfile** (go-task) core to TypeScript/Node, plus our own superset for replicable
+recipes:
 
 ```bash
-taskrun build K=V -- extra           # forma go-task: targets, vars, CLI_ARGS
-taskrun list                         # tasks con desc
-taskrun explain deploy               # el plan ⚙️ (nodos del IR) sin ejecutar nada
-taskrun builtins                     # primitivas JS del driver builtin
+taskrun build K=V -- extra           # go-task shape: targets, vars, CLI_ARGS
+taskrun list                         # tasks with desc
+taskrun explain deploy               # the ⚙️ plan (IR nodes) without executing anything
+taskrun builtins                     # builtin JS primitives of the driver
 
-# cara 2 — addon del CLI host (mismo motor, misma carpeta)
-taskrun deploy               # plugins/ es un shim fino sobre lib/
+# face 2 — addon of the host CLI (same engine, same folder)
+taskrun deploy               # plugins/ is a thin shim over lib/
 ```
 
-## Qué es y qué no
+## What it is and what it is not
 
-- **Sí**: formato Taskfile v3 (validate 3-tiers contra el schema oficial), deps 🖥 siempre paralelas,
-  cmds secuenciales, capas de vars con `sh:` cacheado, `for:` 🖥, includes 🖥 con namespaces/aliases,
-  `dotenv` 🖥, dedup por `run:` 🖥, join de errores sin failfast 🖥, timeout por frame 🖥, `--dry`
-  sin efectos, exit 201 simbólico con `-x` real. Paridad verificada contra el binario `task` 3.54
-  (`tools/golden.mjs`, 10/10).
-- **Sí (superset/dialecto)**: drivers enchufables (bash replicado en JS), builtins `echo/sleep/write`,
-  `--strict-vars`, trazas estructuradas del loop (`taskrun sim` las reproduce en web).
-- **No**: orquestador con servidor/BD (categoría Kestra), scripts Turing-completos, autoload de plugins.
-- Documentación: `ADR.md` (decisiones) → `DESIGN.md` (visión) → `research/` (evidencia y detalle).
+- **Yes**: Taskfile v3 format (3-tier validation against the official schema), deps 🖥 always parallel,
+  cmds sequential, var layers with cached `sh:`, `for:` 🖥, includes 🖥 with namespaces/aliases,
+  `dotenv` 🖥, dedup by `run:` 🖥, error join without failfast 🖥, per-frame timeout 🖥, `--dry`
+  with no effects, symbolic exit 201 with real `-x`. Parity verified against the `task` 3.54
+  binary (`tools/golden.mjs`, 10/10).
+- **Yes (superset/dialect)**: pluggable drivers (bash replicated in JS), `echo/sleep/write` builtins,
+  `--strict-vars`, structured traces of the loop (`taskrun sim` reproduces them on the web).
+- **No**: orchestrator with server/DB (Kestra category), Turing-complete scripts, plugin autoload.
+- Documentation: `ADR.md` (decisions) → `DESIGN.md` (vision) → `research/` (evidence and detail).
 
-## Arquitectura en tres líneas
+## Architecture in three lines
 
-`lib/` es el motor puro (solo `node:child_process|fs|path` como imports externos; el `yaml` entra
-inyectado): YAML 🖥 → validate → compile por invocación → **IR composite de nodos** →
-**loop de frames con visitor-strategies** (dispatch por registry, sin switch) → drivers (efectos)
-→ sink. Agregar un executor = registrar un driver; agregar sintaxis = una estrategia. Todo efecto
-es inyectable (`spawn`, `fs`, `parseYaml`), por eso los tests corren sin procesos reales.
+`lib/` is the pure engine (only `node:child_process|fs|path` as external imports; `yaml` comes
+injected): YAML 🖥 → validate → compile per invocation → **composite IR of nodes** →
+**frame loop with visitor-strategies** (dispatch via registry, no switch) → drivers (effects)
+→ sink. Adding an executor = registering a driver; adding syntax = one strategy. Every effect
+is injectable (`spawn`, `fs`, `parseYaml`), which is why the tests run without real processes.
 
 ## Tests
 
-Corre igual en **Node ≥22.18** y **Bun** (suite, engine y CLI probados en ambos; capa de plataforma en `lib/platform.ts`, ADR-019).
+Runs the same on **Node ≥22.18** and **Bun** (suite, engine and CLI tested on both; platform layer in `lib/platform.ts`, ADR-019).
 
 ```bash
-npm test                          # node --test (unit del motor)
-node tools/selfhost.mjs           # regresión semántica usando lib/ como librería
-bash e2e/run.sh                   # suite auto-hospedada (este runner corriéndose a sí mismo)
-node tools/golden.mjs             # paridad vs binario `task` (skip si no está)
-node bin/taskrun --file examples/Taskfile.golden.yml all   # demo manual
+npm test                          # node --test (engine unit tests)
+node tools/selfhost.mjs           # semantic regression using lib/ as a library
+bash e2e/run.sh                   # self-hosted suite (this runner running itself)
+node tools/golden.mjs             # parity vs the `task` binary (skips if absent)
+node bin/taskrun --file examples/Taskfile.golden.yml all   # manual demo
 ```
 
-## Estado
+## Status
 
-Fase 1 + primer tramo de fase 2 (includes un nivel, dotenv, sprig-lite, timeouts, failfast real).
-Backlog y norte (VM de DSLs de operación): `TODO.md` / `ADR.md` §K-L. Licencia MIT; formato
-Taskfile © go-task — este repo reimplementa el comportamiento, no reutiliza su código.
+Phase 1 + first stretch of phase 2 (single-level includes, dotenv, sprig-lite, timeouts, real failfast).
+Backlog and north star (VM of operation DSLs): `TODO.md` / `ADR.md` §K-L. MIT license; Taskfile format
+© go-task — this repo reimplements the behavior, it does not reuse its code.

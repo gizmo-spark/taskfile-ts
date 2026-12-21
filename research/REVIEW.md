@@ -1,87 +1,88 @@
-# REVIEW — runtime TS/nativo + revisión de arquitectura del extensibility
+# REVIEW — TS/native runtime + architecture review of the extensibility
 
-Fusiona `probe-typescript.md` (mediciones: Node v24.24.0, bun 1.4.5 stable / 1.5.0-canary, 2026-12-17) y
-`opinion-sol.md` (review del PoC scheduler y del proposal `execute(node, ecx)`). Reemplaza a ambos.
+Merges `probe-typescript.md` (measurements: Node v24.24.0, bun 1.4.5 stable / 1.5.0-canary, 2026-12-17) and
+`opinion-sol.md` (review of the scheduler PoC and of the `execute(node, ecx)` proposal). Replaces both.
 
-## A. Hechos TS/runtime
+## A. TS/runtime facts
 
-- Node 24 importa `.ts` desde `.js`/`.mjs` sin flags (`process.features.typescript = 'strip'`) pero **solo sintaxis
-  borrable**: `enum`/`namespace`/parameter properties ⇒ `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Motor **erasable-only**
-  (`const` object + union en vez de enum). tsconfig: `strict`, `verbatimModuleSyntax`, `erasableSyntaxOnly`.
-- `plugin-registry.js` del host **no descubre `plugins/*.ts`**: filtro `endsWith('.js')` (~líneas 101 y 149); el
-  parche de 2 líneas queda anotado para upstream, descartado por ahora.
-- `loadPlugins` llama `register()` **sin await**: registrar tras un `await` dentro de `register()` es carrera.
-  Patrón probado ✔: `register()` sync + `import('../src/motor.ts')` dentro del `action()` (shim `.js` → motor TS).
+- Node 24 imports `.ts` from `.js`/`.mjs` without flags (`process.features.typescript = 'strip'`) but **only erasable
+  syntax**: `enum`/`namespace`/parameter properties ⇒ `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Engine **erasable-only**
+  (`const` object + union instead of enum). tsconfig: `strict`, `verbatimModuleSyntax`, `erasableSyntaxOnly`.
+- The host's `plugin-registry.js` **does not discover `plugins/*.ts`**: filter `endsWith('.js')` (~lines 101 and 149); the
+  2-line patch remains annotated for upstream, discarded for now.
+- `loadPlugins` calls `register()` **without await**: registering after an `await` inside `register()` is a race.
+  Proven pattern ✔: sync `register()` + `import('../src/motor.ts')` inside the `action()` (`.js` shim → TS engine).
 
-Benchmarks (esta máquina, medianas; ballpark, no veredictos):
+Benchmarks (this machine, medians; ballpark, not verdicts):
 
 | Workload | node | bun | bun AOT | go |
 |---|---|---|---|---|
-| 200× `spawnSync('bash -c true')` (≈ cuerpo del runner) | 321 ms | 161 ms | **157 ms** | 207 ms |
+| 200× `spawnSync('bash -c true')` (≈ the runner's body) | 321 ms | 161 ms | **157 ms** | 207 ms |
 | CPU loop 3e7 | 116 ms | 43 ms (JIT) | **21 ms** | 63 ms |
-| Arranque (`-e "0"`, 25 runs) | 20 ms | 3 ms | ~igual que bun | — |
-| Binario | — | 153 MB (`--compile --no-aot`) | **70 MB** | 2 MB (hello Go) |
+| Startup (`-e "0"`, 25 runs) | 20 ms | 3 ms | ~same as bun | — |
+| Binary | — | 153 MB (`--compile --no-aot`) | **70 MB** | 2 MB (hello Go) |
 
-- `bun compile` = `bun build --compile --aot` (PR `oven-sh/bun#45631`): AOT **real pero experimental, solo canary**
-  (stable 1.4.5 no lo tiene). Sigue imports, **type-checkea** (tipos = insumo de codegen), machine code sin JIT.
-  Peros: build **por plataforma** (nada cross), sin breakpoints, `new Function` interpretado, built-ins read-only,
-  y **código sin tipos puede ir MÁS LENTO que bajo JIT** (`bun compile --explain`). `--trim` recorta APIs (objetivo
-  realista CLI: 20–40 MB, a medir); el peso estructural es JSC + superficie de APIs.
-- Consecuencia: **TS estricto erasable-only es el insumo del target nativo de fase 3** — mismo código para Node
-  (addon distribuible) y `bun compile` (binario `taskrun` en CI por plataforma, externo con fallback JS; el CLI host
-  no puede importar un binario: solo comandos `.js`).
+- `bun compile` = `bun build --compile --aot` (PR `oven-sh/bun#45631`): AOT **real but experimental, canary only**
+  (stable 1.4.5 does not have it). Follows imports, **type-checks** (types = codegen input), machine code without JIT.
+  Cons: build **per platform** (nothing cross), no breakpoints, `new Function` interpreted, built-ins read-only,
+  and **untyped code can run SLOWER than under JIT** (`bun compile --explain`). `--trim` cuts APIs (realistic CLI
+  target: 20–40 MB, to measure); the structural weight is JSC + API surface.
+- Consequence: **strict erasable-only TS is the input of the phase 3 native target** — same code for Node
+  (distributable addon) and `bun compile` (`taskrun` binary in CI per platform, external with JS fallback; the host CLI
+  cannot import a binary: only `.js` commands).
 
-## B. Hallazgos del review de arquitectura
+## B. Architecture review findings
 
-1. **Abrir la sintaxis, no el scheduler.** El árbol de contención no modela aristas de deps/dedup/capturas, y un
-   visitor público obliga a una matriz de contratos (dry, refs, inspección, identidad, cancelación). Extensión única:
-   lowering de claves reservadas y calificadas en mapas de `cmds` (el plugin devuelve pasos/refs canónicos) +
-   registry de drivers; el vocabulario de control (seq/all/call/retry/dedup) lo interpreta el core, cerrado hasta un
-   caso real. `plugins: [./x.ts]` abre cómo se declara, no cómo se agenda. Precedentes: de Bash/BuildKit, separar
-   sintaxis de comandos y frontend de ejecutor; NO DAG global ni caché de efectos — `run: once` no es caché remota.
-2. **Tres bugs del PoC scheduler, con fix adoptado** (hoy **B1–B6 fixeados en ADR-007**):
-   - *Espera con permiso retenido*: `runSubtask()` pedía otro slot sin soltar el del padre ⇒ `concurrency: 1` +
-     `[{task: b}]` deadlockea aunque `b` esté vacía. Fix: `call` fuera de los drivers (es control, no efecto);
-     lease por adquisición con transferencia al primero de la cola, release en `finally`, espera cancelable (B1).
-   - *Ciclos de espera ≠ recursión*: `b(run: once) → b` espera su propia promesa sin tocar `MaximumTaskCall`; el DFS
-     solo seguía deps. Fix: aristas de espera ejecución-a-ejecución, eliminarlas al resolver, error con cadena; el
-     cap de calls NO es detector de ciclos (B2).
-   - *Pérdida de causa y rechazos*: `runSubtask()` convertía todo fallo en `exit` (incluso `engine`) ⇒ `ignoreError`
-     padre enmascaraba fallos de motor con exit 0; rechazos de registry/probes escapaban del modelo;
-     `RunReport.outcomes` por nombre pisaba invocaciones repetidas. Fix: normalizar a `engine` en los límites
-     conservando clase/código/causa (B3), joins por índice de declaración, reporte por invocación (B6). Anexos:
-     dry llega a `compileTask` (B4); cache de `sh:` comparte la promesa en vuelo, no el valor post-await (B5).
-3. **Tandas ≠ `seq`/`all`.** El bridge legado (`addons/backend/.../e2e-run.js`, `runStepList`) agenda tandas: espera
-   a todos los listos asíncronos, publica por orden, bloquea descendientes fallidos. Con `A`,`B` en paralelo y `C`
-   dependiendo solo de la captura de `A`: `all(seq(A,C),B)` arranca `C` demasiado pronto; `seq(all(A,B),C)` lo
-   demora indebidamente; deps con `run: once` no da publish de datos ni scopes. Si conservarla: **un** bloque local
-   de agenda con aristas explícitas y política fija de tandas (ready-queue = decisión de dialecto).
-4. **`Ecx` no es sandbox.** Si el plugin devuelve una promesa, el plugin decide qué espera y cuándo termina.
-   Reglas: frame termina solo tras drenar hijos arrancados, sin exportar promesas ni `Ecx` post-cierre; el core
-   decide el fallo definitivo (`seq` corta; `all` drena y agrega en orden de declaración; `ignore_error` ≠ catch
-   general); dedup con invocación/dueño/clave separados. DI + suite de contrato evitan errores honestos, no código
-   hostil: JS en proceso puede importar APIs, guardar referencias, bloquear el loop; signal/`Promise.race` no matan trabajo arbitrario.
-5. **Orden: fix → bridge → API.** (1) TDD del scheduler actual: reproducir bloqueos y pérdida de causa, comparar con
-   go-task, unit → selfhost → e2e + typecheck. (2) Fixture de caracterización e2e y bridge fino con una receta real
-   (request+expect+capture+2 ramas+1 dependiente), primero adaptador/DI, luego `plugins: [./x.ts]` con grammar gate;
-   no mudar el runner de 2400 líneas de una. (3) `Ecx` público solo con evidencia y un **segundo consumidor
-   independiente** con semántica imposible de declarar.
+1. **Open the grammar, not the scheduler.** The containment tree does not model dep/dedup/capture edges, and a
+   public visitor forces a matrix of contracts (dry, refs, inspection, identity, cancellation). Single extension point:
+   lowering of reserved, qualified keys in `cmds` maps (the plugin returns canonical steps/refs) + driver
+   registry; the control vocabulary (seq/all/call/retry/dedup) is interpreted by the core, closed until a real
+   case. `plugins: [./x.ts]` opens how things are declared, not how they are scheduled. Precedents: from Bash/BuildKit, separate
+   syntax from commands and frontend from executor; NO global DAG nor effect cache — `run: once` is not a remote cache.
+2. **Three bugs of the PoC scheduler, with adopted fix** (today **B1–B6 fixed in ADR-007**):
+   - *Waiting with permit retained*: `runSubtask()` asked for another slot without releasing the parent's ⇒ `concurrency: 1` +
+     `[{task: b}]` deadlocks even if `b` is empty. Fix: `call` outside the drivers (it is control, not effect);
+     lease per acquisition with transfer to the first in queue, release in `finally`, cancelable wait (B1).
+   - *Wait cycles ≠ recursion*: `b(run: once) → b` awaits its own promise without touching `MaximumTaskCall`; the DFS
+     only followed deps. Fix: execution-to-execution wait edges, remove them when resolved, error with chain; the
+     calls cap is NOT a cycle detector (B2).
+   - *Loss of cause and rejections*: `runSubtask()` turned every failure into `exit` (even `engine`) ⇒ the parent's `ignoreError`
+     masked engine failures with exit 0; registry/probe rejections escaped the model;
+     name-keyed `RunReport.outcomes` overwrote repeated invocations. Fix: normalize to `engine` at the boundaries
+     preserving class/code/cause (B3), joins by declaration index, per-invocation reporting (B6). Side notes:
+     dry reaches `compileTask` (B4); the `sh:` cache shares the in-flight promise, not the post-await value (B5).
+3. **Batches ≠ `seq`/`all`.** The legacy bridge (`addons/backend/.../e2e-run.js`, `runStepList`) schedules batches: wait
+   for all ready async tasks, publish in order, block failed descendants. With `A`,`B` in parallel and `C`
+   depending only on `A`'s capture: `all(seq(A,C),B)` starts `C` too early; `seq(all(A,B),C)` delays it unduly; deps with
+   `run: once` give neither data publish nor scopes. If kept: **one** local scheduling block with explicit edges and a fixed
+   batch policy (ready-queue = dialect decision).
+4. **`Ecx` is not a sandbox.** If the plugin returns a promise, the plugin decides what it awaits and when it ends.
+   Rules: the frame ends only after draining started children, no exporting promises or `Ecx` post-close; the core
+   decides the definitive failure (`seq` cuts; `all` drains and aggregates in declaration order; `ignore_error` ≠ general
+   catch); dedup with invocation/owner/key separated. DI + a contract suite avoid honest mistakes, not hostile
+   code: in-process JS can import APIs, keep references, block the loop; signal/`Promise.race` do not kill arbitrary
+   work.
+5. **Order: fix → bridge → API.** (1) TDD of the current scheduler: reproduce deadlocks and cause loss, compare with
+   go-task, unit → selfhost → e2e + typecheck. (2) e2e characterization fixture and thin bridge with one real
+   recipe (request+expect+capture+2 branches+1 dependent), first adapter/DI, then `plugins: [./x.ts]` with grammar gate;
+   do not overhaul the 2400-line runner at once. (3) Public `Ecx` only with evidence and a **second independent
+   consumer** with semantics impossible to declare.
 
-## C. Checklist de admisión (guardacostas §d)
+## C. Admission checklist (gatekeeper §d)
 
-- [ ] Gramática y autoridad independientes: el dialecto permite `plugins` y sus posiciones; el host decide qué código
-      cargar; el array fija orden de carga/diagnósticos, no precedencia; colisiones = error; solo el raíz autorizado
-      declara plugins; rutas respecto del declarante, origen/rango preservados.
-- [ ] Inventario sin ejecutar: `task plugins` lista rutas + SHA-256 sin `import()`; `--list`/`--dry` no importan
-      código no aprobado; dry no llama drivers, probes ni `sh:`; el digest es inventario, no autorización.
-- [ ] IR inspeccionable: datos sin callbacks/promesas, copia/validación en el borde; `when_changed` serializa la
-      ejecución efectiva canonizada y versionada (el `compiledHash` parcial no sirve como identidad); bounds de
-      tamaño/profundidad/fan-out; fingerprint no habilita caché de efectos.
-- [ ] Catálogo ≠ plataforma: API v1 chica, snapshot por corrida, sin override de builtins ni `next()`; hooks solo
-      observacionales; seams solo con segundo consumidor independiente.
-- [ ] Pruebas por semántica (fakes con barreras, sin sleeps ni servicios): ref con `concurrency=1`; N=2 con waiter y
-      nuevo solicitante; rechazo tras soltar lease; ciclos literal/auto-dedup/entre dueños; join con timeout propio;
-      errores de hermanos en orden inverso; abortar rama en cola y otra en vuelo y drenar; engine bajo `ignore_error`;
-      retry recuperado sin abortar hermanos; dry sin efectos; aislamiento de capturas, A/B/C.
-- [ ] Golden: binario go-task pinneado para el subset Task; runner anterior para el bridge (trazas, estados, exit,
-      capturas, cleanup — no milisegundos).
+- [ ] Independent grammar and authority: the dialect allows `plugins` and their positions; the host decides which code
+      to load; the array fixes load order/diagnostics, not precedence; collisions = error; only the root is authorized
+      to declare plugins; paths relative to the declarant, origin/range preserved.
+- [ ] Inventory without executing: `task plugins` lists paths + SHA-256 without `import()`; `--list`/`--dry` do not import
+      unapproved code; dry does not call drivers, probes nor `sh:`; the digest is inventory, not authorization.
+- [ ] Inspectable IR: data without callbacks/promises, copy/validation at the border; `when_changed` serializes the
+      effective execution canonized and versioned (the partial `compiledHash` is useless as identity); size/depth/fan-out
+      bounds; fingerprint does not enable an effect cache.
+- [ ] Catalog ≠ platform: small v1 API, snapshot per run, no builtin override nor `next()`; hooks only
+      observational; seams only with a second independent consumer.
+- [ ] Tests by semantics (barrier-based fakes, no sleeps nor services): ref with `concurrency=1`; N=2 with waiter and
+      new requester; rejection after releasing lease; literal/auto-dedup/between-owners cycles; join with own timeout;
+      sibling errors in reverse order; abort one queued branch and another in flight, then drain; engine under `ignore_error`;
+      retry recovered without aborting siblings; dry without effects; capture isolation, A/B/C.
+- [ ] Golden: pinned go-task binary for the Task subset; previous runner for the bridge (traces, states, exit,
+      captures, cleanup — not milliseconds).

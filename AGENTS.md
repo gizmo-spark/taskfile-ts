@@ -4,11 +4,11 @@ Read before coding: `ADR.md` (why — single source of decisions) → `DESIGN.md
 `research/ESPECIFICACION.md` (how, long-form) → `TODO.md` (next).
 
 **Labeling convention (use it in chat and docs):** 🖥 = YAML/DSL concept (what the user writes),
-⚙️ = engine concept (what the motor does). Never mix them without a tag; e.g. "`once` 🖥 habilita
+⚙️ = engine concept (what the engine does). Never mix them without a tag; e.g. "`once` 🖥 enables
 dedup ⚙️". This came from the user's feedback about taskfile-vs-engine vocabulary.
-Semántica de referencia: `research/REFERENCIA-GO-TASK.md` (40 DIF contra go-task real) y `research/taskfile-schema.json`.
+Reference semantics: `research/REFERENCIA-GO-TASK.md` (40 DIFs against real go-task) and `research/taskfile-schema.json`.
 
-## Idioma y estilo
+## Language and style
 
 1. **Code in English.** Identifiers, function names, inline comments and commit messages in English.
    User-facing output (CLI messages, warnings) may stay Spanish — it is a personal tool.
@@ -51,14 +51,14 @@ Semántica de referencia: `research/REFERENCIA-GO-TASK.md` (40 DIF contra go-tas
 
 9. **`lib/` stays pure.** No imports from any host CLI or ecosystem package, no network, no env reads beyond documented
    injection points; every effect enters through DI (`spawn`, `fs`, `parseYaml`, `sink`).
-10. **One layer per feature** (DESIGN §6 "test de atomicidad"): a new executor is a *driver*, a new
+10. **One layer per feature** (DESIGN §6 "atomicity test"): a new executor is a *driver*, a new
     primitive is a *builtin*, `for`-like sugar lives in *validate/compile*, up-to-date logic in
     *middleware*. Never teach the scheduler about bash, YAML or recipes.
 11. **Erasable-only TS** (no `enum`, `namespace`, parameter properties) so Node strip and
     `bun compile --aot` both eat it. Use const-objects + unions.
 12. **Zero new runtime dependencies.** Node builtins + the CLI's `yaml` only. Dev deps need a reason.
 13. **Compatibility is observable.** When behavior differs from go-task, either match it or declare
-    it as *dialecto* with an explicit flag and a test; unknown-key handling follows the 3-tier rule
+    it as *dialect* with an explicit flag and a test; unknown-key handling follows the 3-tier rule
     (ported / known-unported warn+ignore / unrecognized hard error) sourced from the JSON schema.
 
 ## Housekeeping

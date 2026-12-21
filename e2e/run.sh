@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Entrada canónica del e2e standalone: corre la suite CON EL PROPIO motor (bin/taskrun).
+# Canonical entry point of the standalone e2e: runs the suite WITH THE ENGINE ITSELF (bin/taskrun).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf e2e/out && mkdir -p e2e/out

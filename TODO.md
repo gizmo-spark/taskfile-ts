@@ -1,113 +1,113 @@
-# TODO — taskrunner (v4: composite + visitor strategies primero)
+# TODO — taskrunner (v4: composite + visitor strategies first)
 
-Norte: ESPECIFICACION §K (VM de DSLs). Diseño del hito actual: §L (composite verdadero, visitor de
-estrategias, loop de frames). Gate absoluto: **unit 33 + selfhost 11 + e2e + lint recetas + dogfood
-(~/Taskfile.yml 118 tasks) sin regresión observable**. Regla de tres antes de congelar API pública de
-plugins (el refactor es interno; `plugins:` declarable queda detrás del segundo consumidor).
+North star: ESPECIFICACION §K (VM of DSLs). Design of the current milestone: §L (true composite, strategy
+visitor, frame loop). Absolute gate: **unit 33 + selfhost 11 + e2e + recipe lint + dogfood
+(~/Taskfile.yml 118 tasks) with no observable regression**. Rule of three before freezing the public API of
+plugins (the refactor is internal; declarable `plugins:` stays behind the second consumer).
 
-## Hito 1 — Characterization — ✅ cerrado con el refactor (2026-12-18)
+## Milestone 1 — Characterization — ✅ closed with the refactor (2026-12-18)
 
-- [x] repros B1–B6 → hoy son los tests de `test/interpreter.test.ts` (barreras parciales: usan delays
-      cortos, migrar a señales puras cuando se toque la suite)
-- [x] A/B clásico→frames hecho y classic muerto; snapshot de trazas → `web/sim/traces.json` sirve de baseline
-- [x] golden automatizado vs binario `task` 3.54 en /tmp aislado — HECHO: tools/golden.mjs 10/10,
-      vive en el check raíz (ADR-018: stdout raw + exit 201)
-- [x] checklist de admisión de REVIEW.md §C como fixtures: `test/admission.test.ts` con barreras puras
-      (lease N=2 waiter + rechazo, join con deadline propio, ciclo entre dueños, tandas A/B/C) +
-      fixes que expusieron: wait-graph DFS en `wouldCycle`, semáforo con transferencia FIFO y nombre
-      del dep fallado por índice original
+- [x] repros B1–B6 → today they are the tests of `test/interpreter.test.ts` (partial barriers: they use short
+      delays, migrate to pure signals when the suite is touched)
+- [x] A/B classic→frames done and classic dead; trace snapshots → `web/sim/traces.json` serves as baseline
+- [x] automated golden vs binary `task` 3.54 in isolated /tmp — DONE: tools/golden.mjs 10/10,
+      lives in the root check (ADR-018: raw stdout + exit 201)
+- [x] REVIEW.md §C admission checklist as fixtures: `test/admission.test.ts` with pure barriers
+      (lease N=2 waiter + rejection, join with its own deadline, cycle between owners, batches A/B/C) +
+      fixes they exposed: wait-graph DFS in `wouldCycle`, semaphore with FIFO transfer and name
+      of the failed dep by original index
 
-## Hito 2 — Núcleo v4 (§L): composite + estrategias + loop — ✅ HECHO (dcc7ce9 + kill del classic)
+## Milestone 2 — Core v4 (§L): composite + strategies + loop — ✅ DONE (dcc7ce9 + kill of the classic)
 
-- [x] `lib/interpreter/nodes.ts`, `strategies.ts`, `loop.ts` (7 nodos, dispatch por lookup, Cmds cerrados)
-- [x] B1–B6 fixeados (ver commit dcc7ce9) — waiters por ancestros, settled-store, leases solo en spawn
-- [x] A/B clásico→frames: la suite legacy pasó sobre frames SIN tocar asserts
-- [x] **Classic eliminado**: `lib/scheduler.ts` borrado; `taskRefDriver` y `ctx.call`/`callChain` también
-      (sin consumidores); `RunReport` vive en types.ts; runner llama `runFrames` directo
-- [x] Lint: `tr-registry-dispatch` (no switch en interpreter) + `tr-v4-layout` — 0 violaciones
+- [x] `lib/interpreter/nodes.ts`, `strategies.ts`, `loop.ts` (7 nodes, dispatch by lookup, closed Cmds)
+- [x] B1–B6 fixed (see commit dcc7ce9) — waiters by ancestors, settled-store, leases only on spawn
+- [x] A/B classic→frames: the legacy suite passed over frames WITHOUT touching asserts
+- [x] **Classic eliminated**: `lib/scheduler.ts` deleted; `taskRefDriver` and `ctx.call`/`callChain` too
+      (no consumers); `RunReport` lives in types.ts; runner calls `runFrames` directly
+- [x] Lint: `tr-registry-dispatch` (no switch in interpreter) + `tr-v4-layout` — 0 violations
 
-## Hito 3 — Lo que el nuevo core habilita (inmediato, segundo plano)
+## Milestone 3 — What the new core enables (immediate, background)
 
-- [x] `taskrun explain [t]` — describePlan ⚙️ en lib (la web sim puede reusarlo); marca
-      la convención parallel-deps explícitamente
-- [x] errores con línea (locate.ts heurístico; rangos reales del AST quedan opcionales)
-- [x] hook bus = opts.hooks sobre el emitter del trace (observacional puro; ADR-011 cumplido)
-- [x] failfast real: AbortSignal ⚙️ en el contrato de driver, kill en cascada, causa real primero
-- [x] timeout por task/dep/cmd-task = deadline del FRAME sobre su subárbol (124); joiner no mata dueño
-- [x] pendientes del sprint: snippet con caret en el error (`línea N, col C` + fuente + caret; el path
-      de `checkKeys` ahora incluye la clave), `builtin:sleep` respeta `ctx.signal` (failfast/timeout lo
-      abortan), y locator AST real inyectable (`parseDocument` del yaml vía plugin; fallback heurístico)
+- [x] `taskrun explain [t]` — describePlan ⚙️ in lib (the web sim can reuse it); makes
+      the parallel-deps convention explicit
+- [x] errors with line (locate.ts heuristic; real AST ranges remain optional)
+- [x] hook bus = opts.hooks over the trace emitter (purely observational; ADR-011 fulfilled)
+- [x] real failfast: AbortSignal ⚙️ in the driver contract, cascading kill, real cause first
+- [x] timeout per task/dep/cmd-task = deadline of the FRAME over its subtree (124); joiner does not kill the owner
+- [x] sprint leftovers: snippet with caret in the error (`line N, col C` + source + caret; the path
+      of `checkKeys` now includes the key), `builtin:sleep` respects `ctx.signal` (failfast/timeout abort
+      it), and injectable real AST locator (`parseDocument` of the yaml via plugin; heuristic fallback)
 
-## Hito 4 — Guardas de arquitectura (mismo PR que hito 2)
+## Milestone 4 — Architecture guards (same PR as milestone 2)
 
-- [ ] Recetas lint nuevas (lint/rules/taskrunner.yaml): `switch(`/`.kind ===` prohibidos en
-      lib/interpreter/*.ts; `required_paths` de los tres módulos §L.6
-- [ ] `task explain` debe mostrar cualquier strategy registrada (criterio de admisión de nodos nuevos)
-- [ ] AGENTS.md: añadir la invariante "despachar por registry, comandos cerrados, estrategias sin efectos"
+- [ ] New recipe lints (lint/rules/taskrunner.yaml): `switch(`/`.kind ===` forbidden in
+      lib/interpreter/*.ts; `required_paths` of the three §L.6 modules
+- [ ] `task explain` must show any registered strategy (admission criterion for new nodes)
+- [ ] AGENTS.md: add the invariant "dispatch by registry, closed commands, strategies without effects"
 
-## Diferidos explícitamente (regla de tres — NO tocar hasta el segundo consumidor)
+## Explicitly deferred (rule of three — DO NOT touch until the second consumer)
 
-- Plugins declarados `plugins: []` con `syntax:` (lowering abierto) — el diseño espera a e2e-as-plugin
-- Estrategias de nodo PÚBLICAS (retry, tandas e2e) — primero como estrategias del core, promotearlas
-  a API de plugin solo con consumidor externo real (ver REVIEW.md §B: IR cerrado vs execute() público)
-- createEngine() factory, sandbox driver, providers hub:, binario bun-AOT (plan original fase 3)
-- `for: split:/as:`, `matrix:` (se modelan sobre `expand`, pero después del switchover)
+- Plugins declared `plugins: []` with `syntax:` (open lowering) — the design waits for e2e-as-plugin
+- PUBLIC node strategies (retry, e2e batches) — first as core strategies, promote them
+  to plugin API only with a real external consumer (see REVIEW.md §B: closed IR vs public execute())
+- createEngine() factory, sandbox driver, hub: providers, bun-AOT binary (original phase 3 plan)
+- `for: split:/as:`, `matrix:` (modeled over `expand`, but after the switchover)
 
-## Backlog original conservado (fase 2 Task-compat, vive DESPUÉS del núcleo v4)
+## Original backlog preserved (phase 2 Task-compat, lives AFTER core v4)
 
-- includes multinivel (DAG diamantes, IncludeVars, AdvancedImport dir relativo, excludes/flatten)
-- status/sources/generates + `.task/checksum` compatible go-task + statusOnError + --force/--force-all
-- preconditions {sh,msg} + requires + dotenv propagación + prompt/interactive
-- output prefixed (línea-completa carry-over) + group + error_only + prefix plantilla
-- timeout por dep/cmd con causa propia (hoy solo por step) — el loop lo hace casi-trivial
-- ignore_error a nivel include; secret + LogCmd; wildcards ns:* (o declarar no-portado); failfast por-task
-- `--strict-vars`, `onError: warn` como dialecto declarado; e2e v2/terraformer según §K
+- multi-level includes (diamond DAGs, IncludeVars, AdvancedImport relative dir, excludes/flatten)
+- status/sources/generates + `.task/checksum` go-task compatible + statusOnError + --force/--force-all
+- preconditions {sh,msg} + requires + dotenv propagation + prompt/interactive
+- output prefixed (full-line carry-over) + group + error_only + template prefix
+- timeout per dep/cmd with its own cause (today only per step) — the loop makes it nearly trivial
+- ignore_error at include level; secret + LogCmd; wildcards ns:* (or declare unported); per-task failfast
+- `--strict-vars`, `onError: warn` as declared dialect; e2e v2/terraformer per §K
 
-## Watch: go-task está moviéndose (verificado 2026-12-21)
+## Watch: go-task is moving (verified 2026-12-21)
 
-- **"Taskfile next" no es un producto**: es el canal de docs de **v4** (`website/src/next`) —
-  la página pública muestra la doc de lo que viene. V4 roadmap (issue #3055, en consideración):
-  * vanity domain; **scoped variables**; **deprecar `preconditions` a favor de `if` con modo halt**;
-  **separar `env` de `vars` de una vez** (admiten la confusión que nostros portamos fiel);
-  **renombrar `ignore_error` → `continue-on-error`**.
-  → Impacto nuestro: cuando salga v4, `validate` debe gatear `version: '4'` con error claro ANTES
-    de prometer compat; y varias decisiones del dialecto nuestro (strict-vars, onError warn)
-    quedan de repente *más* alineadas con el futuro del estándar que con su pasado.
-- **v3.55 (dic 2026) trae coreutils POSIX propios embebidos** (blog "an-update-on-the-coreutils") —
-  convergencia TOTAL con nuestra tesis `builtin:` (ADR-004/012): el upstream terminó inventando lo
-  mismo que nuestro driver de primitivas JS. Anotar nombres/semántica cuando definamos
-  assert/http/wait-for; Ojo: el clone de referencia local es 3.54, re-bajar para comparar.
-- v3.55 también arregló "reportar TODAS las deps falladas en orden de declaración" — nuestro
-  golden lo verifica contra 3.54... si el runner CI instala latest, el caso ya calza igual.
+- **"Taskfile next" is not a product**: it is the docs channel of **v4** (`website/src/next`) —
+  the public page shows the docs of what is coming. V4 roadmap (issue #3055, under consideration):
+  * vanity domain; **scoped variables**; **deprecate `preconditions` in favor of `if` with halt mode**;
+  **finally separate `env` from `vars`** (they admit the confusion we port faithfully);
+  **rename `ignore_error` → `continue-on-error`**.
+  → Our impact: when v4 ships, `validate` must gate `version: '4'` with a clear error BEFORE
+    promising compat; and several of our dialect decisions (strict-vars, onError warn)
+    suddenly end up *more* aligned with the future of the standard than with its past.
+- **v3.55 (Dec 2026) ships its own embedded POSIX coreutils** (blog "an-update-on-the-coreutils") —
+  TOTAL convergence with our `builtin:` thesis (ADR-004/012): upstream ended up inventing the same
+  thing as our JS-primitives driver. Annotate names/semantics when we define
+  assert/http/wait-for; Note: the local reference clone is 3.54, re-download to compare.
+- v3.55 also fixed "report ALL failed deps in declaration order" — our
+  golden verifies against 3.54... if the CI runner installs latest, the case matches anyway.
 
-## IDEAS robadas de los workflows de go-task (curiosidad productiva)
+## IDEAS stolen from go-task's workflows (productive curiosity)
 
-- [ ] `actions.lock` + job verify (supply chain: pinnear cada acción por SHA y validarla) — candidate
-      cuando el repo tenga usuarios reales
-- [ ] `release-nightly` cron: tag nightly con binarios para testers (barato: mismo job binaries,
-      crono diario + prerelease)
-- [ ] job que testea los shell completions (nosotros ni tenemos completions — feature CLI futura)
-- [ ] `lint-jsonschema`: validar datos contra su schema en CI — aplica directo a nuestras recetas
-      de lint y a fixtures de ejemplos/
+- [ ] `actions.lock` + verify job (supply chain: pin each action by SHA and validate it) — candidate
+      once the repo has real users
+- [ ] `release-nightly` cron: nightly tag with binaries for testers (cheap: same binaries job,
+      daily cron + prerelease)
+- [ ] job that tests the shell completions (we don't even have completions — future CLI feature)
+- [ ] `lint-jsonschema`: validate data against its schema in CI — applies directly to our lint
+      recipes and to examples/ fixtures
 
-## CI como Taskfile (la apuesta de portabilidad)
+## CI as a Taskfile (the portability bet)
 
-- [ ] que cada step del workflow sea `taskrun --file Taskfile.yml ci-*` → la misma definición de CI
-      corre local, en Actions y en cualquier runner futuro (ver decisión en ADR-020 propuesto)
+- [ ] make each step of the workflow a `taskrun --file Taskfile.yml ci-*` → the same CI definition
+      runs locally, in Actions and in any future runner (see decision in proposed ADR-020)
 
-## Notas de sesión
+## Session notes
 
-- puente vigente mientras llega el e2e-plugin: invocar el runner e2e legado como step shell
-  con sus exit codes; las tandas del e2e legacy quedan especificadas en REVIEW.md §B
-  (no perder: tanda completa → publica en orden → bloquea solo descendientes)
-- decisiones del día: IR no era composite (aceptado); no recursion → loop de frames; visitor strategies
-  dinámicos sin ifs/switchs; el e2e es plugin del runner, no al revés
-- docs: ADR.md (decisiones) · DESIGN.md (humano) · ESPECIFICACION §L/§K · REFERENCIA-GO-TASK (comportamiento go-task + DIFs) · REVIEW (TS/AOT + review sol)
+- bridge in place until the e2e-plugin arrives: invoke the legacy e2e runner as a shell step
+  with its exit codes; the batches of the legacy e2e remain specified in REVIEW.md §B
+  (do not lose: complete batch → publishes in order → blocks only descendants)
+- decisions of the day: the IR was not composite (accepted); no recursion → frame loop; dynamic
+  visitor strategies without ifs/switches; e2e is a plugin of the runner, not the other way around
+- docs: ADR.md (decisions) · DESIGN.md (human) · ESPECIFICACION §L/§K · REFERENCIA-GO-TASK (go-task behavior + DIFs) · REVIEW (TS/AOT + sol review)
 
-## Candidatos de dialecto destilados de Kestra (ver research/REFERENCIA-KESTRA.md — categoría: orchestrator, no competencia)
+## Dialect candidates distilled from Kestra (see research/REFERENCIA-KESTRA.md — category: orchestrator, not competition)
 
-- [ ] `capture:` 🖥 → evolucionarlo a **outputs por step-id con resolución perezosa** (render al consumir, estilo `{{ outputs.step.key }}` de Kestra) — decide el diseño del plugin e2e
-- [ ] **inputs tipados** por receta (`type/required/default`) — alimenta Q1/Q2 del ADR y el "formato receta" fase 3
-- [ ] `retry:` declarativo por step (constant/exponential; solo mordaza exit/timeout, jamás engine ⚙️)
-- [ ] schema de args por driver **como dato** → lint de recetas puede validar `builtin:`/`driver:` contra su propio schema
-- [ ] NO traer nunca: servidor/DB/cola, auto-install remoto de plugins, templating Turing-completo, concurrencia QUEUE global (choca con ADR-006)
+- [ ] `capture:` 🖥 → evolve it into **outputs per step-id with lazy resolution** (render on consumption, Kestra's `{{ outputs.step.key }}` style) — decides the e2e plugin design
+- [ ] **typed inputs** per recipe (`type/required/default`) — feeds Q1/Q2 of the ADR and the "recipe format" phase 3
+- [ ] declarative `retry:` per step (constant/exponential; only silences exit/timeout, never engine ⚙️)
+- [ ] args schema per driver **as data** → the recipe lint can validate `builtin:`/`driver:` against its own schema
+- [ ] NEVER bring: server/DB/queue, remote plugin auto-install, Turing-complete templating, global QUEUE concurrency (clashes with ADR-006)

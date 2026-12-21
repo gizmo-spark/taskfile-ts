@@ -53,7 +53,7 @@ tasks:
       - |
         if command -v bun >/dev/null 2>&1; then
           bun build --compile --aot bin/taskrun --outfile dist/taskrun && ls -lh dist/taskrun | awk '{print \"binary:", $5}'
-          ./dist/taskrun --file examples/Taskfile.golden.yml all >/dev/null 2>&1 && echo "smoke AOT OK (3ms arranque, sin JIT)"
+          ./dist/taskrun --file examples/Taskfile.golden.yml all >/dev/null 2>&1 && echo "smoke AOT OK (3ms startup, no JIT)"
         else
           echo "WARN: bun not installed — skipping AOT build"
         fi
@@ -82,6 +82,11 @@ tasks:
     desc: strict tsc (AOT prerequisite)
     cmds:
       - npx tsc --noEmit
+
+  ci-lint:
+    desc: recipe linter (self-hosted, no external CLI)
+    cmds:
+      - node bin/taskrun lint taskrunner --recipes lint --dir .
 
   ci-e2e:
     desc: self-hosted e2e via this runner

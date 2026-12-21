@@ -1,4 +1,4 @@
-/** Harness de tests: SpawnFn falso con delays/códigos/out controlados y contadores de solapamiento. */
+/** Test harness: fake SpawnFn with controlled delays/codes/out and overlap counters. */
 import type { Sink, SpawnFn } from '../lib/types.ts';
 
 export type Behavior = { code?: number; delay?: number; out?: string; err?: string };
@@ -34,7 +34,7 @@ export function makeSpawn(behaviors: (script: string) => Behavior | undefined): 
   return { spawn, state };
 }
 
-/** mini-interprete de los cmds de los fixtures: echo / sleep / exit */
+/** mini-interpreter for the cmds of the fixtures: echo / sleep / exit */
 export function scriptBehavior(script: string): Behavior | undefined {
   const echo = /^echo\s+(.*)$/.exec(script);
   if (echo) return { out: (echo[1] ?? '').replace(/^["']|["']$/g, '') + '\n' };
@@ -61,7 +61,7 @@ export type BarrierControl = {
   fail: (script: string, message?: string) => boolean;
 };
 
-/** Fake spawn con BARRERAS (sin sleeps): cada invocación queda en vuelo hasta release/fail explícito. */
+/** Fake spawn with BARRIERS (no sleeps): every invocation stays in flight until an explicit release/fail. */
 export function makeBarrierSpawn(): BarrierControl {
   const state: FakeState = { calls: [], active: 0, maxActive: 0, killCount: 0 };
   type Pending = {

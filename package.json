@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": false,
   "type": "module",
-  "description": "Port del core de Taskfile (go-task) a TypeScript/Node \u2014 runner local de recetas replicables. Corre en Node y Bun.",
+  "description": "Port of the Taskfile (go-task) core to TypeScript/Node — local runner for reproducible recipes. Runs on Node and Bun.",
   "bin": {
     "taskrun": "./bin/taskrun"
   },

@@ -1,9 +1,9 @@
 /**
- * Template subset de {{...}} (ESPECIFICACION F + sprig-lite):
- *   - {{.A.B}} dot-paths (mapas/arrays); inexistente → '' (compat Task) salvo strict.
- *   - {{X | default Y | default "z"}} — primer valor definido/no-vacío gana (semántica sprig `default`).
- *   - {{if .V}}texto{{end}} / {{if not .V}}texto{{end}} — sin anidar.
- * Función/expresión desconocida → error claro ("no portada"), nunca silencio. Pura y sync.
+ * {{...}} template subset (ESPECIFICACION F + sprig-lite):
+ *   - {{.A.B}} dot-paths (maps/arrays); undefined → '' (Task compat) unless strict.
+ *   - {{X | default Y | default "z"}} — first defined/non-empty value wins (sprig `default` semantics).
+ *   - {{if .V}}text{{end}} / {{if not .V}}text{{end}} — no nesting.
+ * Unknown function/expression → clear error ("not ported"), never silence. Pure and sync.
  */
 import type { VarValue } from './types.ts';
 
@@ -34,7 +34,7 @@ const str = (v: unknown): string => (v === undefined || v === null ? '' : typeof
 
 interface Ctx { vars: Record<string, VarValue>; strict: boolean; where: string; missing: string[] }
 
-/** un segmento: literal "x"/'x', número, o dot-path .A.B */
+/** one segment: literal "x"/'x', number, or dot-path .A.B */
 function evalSegment(raw: string, c: Ctx): unknown {
   const s = raw.trim();
   const lit = /^"([^"]*)"$/.exec(s) ?? /^'([^']*)'$/.exec(s);
@@ -46,10 +46,10 @@ function evalSegment(raw: string, c: Ctx): unknown {
     if (v === undefined) c.missing.push(path);
     return v;
   }
-  throw new Error(`expresión no portada: "${s}"${c.where ? ` (en ${c.where})` : ''} — sprig-lite soporta dot-paths, default e if`);
+  throw new Error(`expression not ported: "${s}"${c.where ? ` (in ${c.where})` : ''} — sprig-lite supports dot-paths, default and if`);
 }
 
-/** cadena de pipes: primer tramo "lleno" gana; si no, literal final (default ""); si no, '' */
+/** pipe chain: first "filled" segment wins; else final literal (default ""); else '' */
 function evalChain(expr: string, c: Ctx): string {
   const parts = expr.split('|').map((p) => p.trim()).filter((p) => p !== '');
   const candidates = parts.map((p) => p.replace(/^default\s+/, ''));
@@ -65,7 +65,7 @@ function evalChain(expr: string, c: Ctx): string {
 
 export function render(template: string, vars: Record<string, VarValue>, opts: { strict?: boolean; where?: string } = {}): string {
   const ctx: Ctx = { vars, strict: Boolean(opts.strict), where: opts.where ?? '', missing: [] };
-  // 1) bloques {{if}} / {{if}}…{{else}}…{{end}} (un nivel; el cuerpo se recursion para {{expresiones}})
+  // 1) {{if}} / {{if}}…{{else}}…{{end}} blocks (one level; the body recurses for {{expressions}})
   let out = template.replace(IF_BLOCK, (_m, condRaw: string, bodyAll: string) => {
     const [bodyThen, bodyElse] = (() => {
       const idx = bodyAll.search(ELSE_SPLIT);
@@ -87,10 +87,10 @@ export function render(template: string, vars: Record<string, VarValue>, opts: {
     if (negated) truthy = !truthy;
     return render(truthy ? bodyThen : bodyElse, vars, opts);
   });
-  // 2) expresiones sueltas
+  // 2) loose expressions
   out = out.replace(EXPR, (_m, expr: string) => evalChain(expr, ctx));
   if (ctx.strict && ctx.missing.length) {
-    throw new Error(`var inexistente: {{${ctx.missing.join('}}, {{')}}}${ctx.where ? ` (en ${ctx.where})` : ''}`);
+    throw new Error(`undefined var: {{${ctx.missing.join('}}, {{')}}}${ctx.where ? ` (in ${ctx.where})` : ''}`);
   }
   return out;
 }

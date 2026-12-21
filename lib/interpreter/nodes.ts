@@ -1,8 +1,8 @@
 /**
- * IR composite del núcleo v4 (ESPECIFICACION §L.1). Todo nodo es dato: kinds cerrados en el core,
- * sin callbacks del usuario (ctx viaja solo dentro de 'expand', plano interno del motor).
- * El plan se construye POR INVOCACIÓN (vars/sh: ya resueltos por compile.ts); la ejecución es el
- * loop de frames de ./loop.ts despachando estrategias por registry (§L.2).
+ * IR composite of the v4 core (ESPECIFICACION §L.1). Every node is data: kinds closed in the core,
+ * no user callbacks (ctx travels only inside 'expand', an internal flat detail of the engine).
+ * The plan is built PER INVOCATION (vars/sh: already resolved by compile.ts); execution is
+ * the frame loop of ./loop.ts dispatching strategies per registry (§L.2).
  */
 import { compileScope, renderStepCompiled, taskBaseDir, type CompileCtx } from '../compile.ts';
 import type { CompiledStep } from '../compiled.ts';
@@ -30,7 +30,7 @@ function renderCallVars(vars: Record<string, unknown> | undefined, scope: Record
   return out;
 }
 
-/** step ya resuelto → nodo effect | call (task-ref es CONTROL, no driver, en este núcleo) */
+/** resolved step → effect | call node (task-ref is CONTROL, not a driver, in this core) */
 export function stepNode(rendered: CompiledStep, where: string, baseDir: string, envChain?: Record<string, string>, fallbackIgnore?: boolean): Node {
   const guard: GuardTest | undefined = rendered.platforms?.length
     ? { type: 'platforms', accepts: rendered.platforms }
@@ -41,7 +41,7 @@ export function stepNode(rendered: CompiledStep, where: string, baseDir: string,
   return guard ? { kind: 'guard', test: guard, body: leaf } : leaf;
 }
 
-/** cmd del spec → nodo, dejando `for:` perezoso (§L.1: el body no se clona N veces acá) */
+/** spec cmd → node, leaving `for:` lazy (§L.1: the body is not cloned N times here) */
 function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: CompileCtx, baseDir: string, where: string, envChain?: Record<string, string>, fallbackIgnore?: boolean): Node {
   if (rawStep.for?.var) {
     return { kind: 'expand', sourceVar: rawStep.for.var, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
@@ -59,7 +59,7 @@ function hashPlan(name: string, deps: Node[], steps: CompiledStep[]): string {
 
 export async function buildTaskPlan(name: string, callVars: Record<string, unknown> | undefined, ctx: CompileCtx): Promise<Node> {
   const task = ctx.taskfile.tasks[name];
-  if (!task) throw new Error(`task inexistente: ${name}`);
+  if (!task) throw new Error(`task not found: ${name}`);
   const baseDir = taskBaseDir(task, ctx);
   const scope = await compileScope(task, callVars, ctx, baseDir);
 
@@ -94,20 +94,20 @@ export async function buildTaskPlan(name: string, callVars: Record<string, unkno
   return node;
 }
 
-/** impresión del plan ⚙️ (task explain / web sim): un nodo por línea, con origen 🖥 cuando se conoce */
+/** ⚙️ plan printout (task explain / web sim): one node per line, with 🖥 origin when known */
 export function describePlan(node: Node, depth = 0, out: string[] = []): string[] {
   const label: Record<Node['kind'], () => string> = {
     task: () => `task ${node.kind === 'task' ? node.name : ''} [run:${node.kind === 'task' ? node.runMode : ''}${node.kind === 'task' && node.timeout ? ` timeout:${node.kind === 'task' ? node.timeout : ''}` : ''}]`,
-    seq: () => 'seq (cmds secuenciales)',
-    parallel: () => 'parallel (deps, SIEMPRE en paralelo)',
-    expand: () => `for {{.${node.kind === 'expand' ? node.sourceVar : '?'}}} → N hijos en el loop`,
+    seq: () => 'seq (sequential cmds)',
+    parallel: () => 'parallel (deps, ALWAYS in parallel)',
+    expand: () => `for {{.${node.kind === 'expand' ? node.sourceVar : '?'}}} → N children in the loop`,
     guard: () => node.kind === 'guard' ? (node.test.type === 'platforms' ? `guard platforms ${JSON.stringify(node.test.accepts)}` : `guard if ${JSON.stringify(node.test.script)}`) : 'guard',
     call: () => `call ${node.kind === 'call' ? node.target : ''}${node.kind === 'call' && node.timeout ? ` (timeout ${node.timeout}ms)` : ''}`,
     effect: () => `${node.kind === 'effect' ? node.step.driver : ''}: ${String((node.kind === 'effect' ? (node.step.echo ?? node.step.args.cmd) : '') ?? '')}`,
   };
   out.push(`${'  '.repeat(depth)}· ${label[node.kind]()}`);
   if (node.kind === 'task' && node.deps.length) {
-    out.push(`${'  '.repeat(depth + 1)}· parallel (deps, SIEMPRE en paralelo — convención del loop ⚙️)`);
+    out.push(`${'  '.repeat(depth + 1)}· parallel (deps, ALWAYS in parallel — loop convention ⚙️)`);
     for (const d of node.deps) describePlan(d, depth + 2, out);
     describePlan(node.body, depth + 1, out);
     return out;

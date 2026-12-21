@@ -4,7 +4,7 @@ import { validate, takeWarnings } from '../lib/validate.ts';
 import { run } from '../lib/runner.ts';
 import { makeSpawn, scriptBehavior, collectSink } from './harness.ts';
 
-test('schema: claves raíz del JSON-schema oficial (output/method/interval → warn, no error)', () => {
+test('schema: official JSON-schema root keys (output/method/interval → warn, not error)', () => {
   const tf = validate({ version: '3', output: 'interleaved', interval: '5s', tasks: {} });
   assert.ok(tf);
   const w = takeWarnings().join(' ');
@@ -12,11 +12,11 @@ test('schema: claves raíz del JSON-schema oficial (output/method/interval → w
   assert.match(w, /interval/);
 });
 
-test('schema: clave realmente desconocida sigue siendo error duro', () => {
-  assert.throws(() => validate({ version: '3', taaks: {}, tasks: {} }), /clave desconocida "taaks"/);
+test('schema: a truly unknown key remains a hard error', () => {
+  assert.throws(() => validate({ version: '3', taaks: {}, tasks: {} }), /unknown key "taaks"/);
 });
 
-test('schema: ignore_error a nivel TASK amordaza sus cmds (pero no engine)', async () => {
+test('schema: TASK-level ignore_error muzzles its cmds (but not engine)', async () => {
   const { spawn } = makeSpawn(scriptBehavior);
   const { sink, lines } = collectSink();
   const res = await run({
@@ -26,11 +26,11 @@ test('schema: ignore_error a nivel TASK amordaza sus cmds (pero no engine)', asy
     } }),
     tokens: ['a', 'b'], sink, spawn,
   });
-  assert.ok(lines.some((l) => l.includes('sigue')), 'cmd fallido ignorado a nivel task');
-  assert.equal(res.exitCode, 1, 'builtin desconocido (error de motor) NO se amordaza');
+  assert.ok(lines.some((l) => l.includes('sigue')), 'failed cmd ignored at task level');
+  assert.equal(res.exitCode, 1, 'unknown builtin (engine error) is NOT muzzled');
 });
 
-test('schema: task-level watch/failfast/label conocidas → warn; run: sigue validado', () => {
+test('schema: task-level watch/failfast/label known → warn; run: still validated', () => {
   const tf = validate({ version: '3', tasks: { a: { watch: 'x', failfast: true, label: 'l', cmds: ['echo ok'] } } });
   const w = takeWarnings().join(' ');
   assert.match(w, /watch/); assert.match(w, /failfast/); assert.match(w, /label/);

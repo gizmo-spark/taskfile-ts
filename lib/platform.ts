@@ -1,12 +1,12 @@
 /**
- * Capa de plataforma (ADR-019): el motor debe correr en Node ≥22.18 Y en Bun sin if de runtime.
- * Todo lo demás es estructuralmente portable: `node:child_process|fs|path` los implementa Bun,
- * setTimeout/AbortController/promises son estándar, y TS se borra antes de ejecutar. Este módulo
- * concentra las UNICAS cosas que podrían divergir: el tipo de entorno y la detección del runtime.
- * (Si Bun expone alguna vez gap real de spawn, se aísla acá — nunca dentro de drivers/loop.)
+ * Platform layer (ADR-019): the engine must run on Node ≥22.18 AND on Bun without runtime ifs.
+ * Everything else is structurally portable: `node:child_process|fs|path` are implemented by Bun,
+ * setTimeout/AbortController/promises are standard, and TS is erased before execution. This module
+ * concentrates the ONLY things that could diverge: the environment type and runtime detection.
+ * (If Bun ever exposes a real spawn gap, it gets isolated here — never inside drivers/loop.)
  */
 
-/** entorno de proceso agnóstico (equivale a NodeJS.ProcessEnv sin el namespace global) */
+/** process environment agnostic (equivalent to NodeJS.ProcessEnv without the global namespace) */
 export type ProcEnv = Record<string, string | undefined>;
 
 export type Runtime = 'node' | 'bun' | 'unknown';
@@ -17,7 +17,7 @@ export function detectRuntime(): Runtime {
   return v.process?.versions?.node ? 'node' : 'unknown';
 }
 
-/** versión de runtime para el error de arranque (Node strip / bun nativo TS) */
+/** runtime version for the startup error (Node strip / bun native TS) */
 export function runtimeVersion(): string {
   const p = (globalThis as { process?: { version?: string } }).process;
   return `${detectRuntime()} ${p?.version ?? '?'}`;

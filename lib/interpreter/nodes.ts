@@ -6,7 +6,7 @@
  */
 import { compileScope, renderStepCompiled, taskBaseDir, type CompileCtx } from '../compile.ts';
 import type { CompiledStep } from '../compiled.ts';
-import type { ForSpec, RunMode, Taskfile, VarValue } from '../types.ts';
+import type { ForSpec, RunMode, StatusSpec, Taskfile, VarValue } from '../types.ts';
 import { render } from '../template.ts';
 
 export type Source = { file?: string; line?: number; col?: number; where?: string };
@@ -19,6 +19,7 @@ export type Node =
   | { kind: 'task'; name: string; runMode: RunMode; hashKey: string; deps: Node[]; body: Node;
       deferred: Node[]; silent?: boolean; guard?: GuardTest; timeout?: number; failfast?: boolean;
       preconditions?: { sh: string; msg?: string }[]; requires?: { vars?: string[] }[];
+      status?: StatusSpec; baseDir: string;
       needsVar?: (name: string) => boolean }
   | { kind: 'seq'; items: Node[] }
   | { kind: 'parallel'; items: Node[] }
@@ -61,6 +62,16 @@ function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: Co
   return stepNode(rendered, where, baseDir, envChain, fallbackIgnore);
 }
 
+/** 🖥 status:/sources: → ⚙️ StatusSpec (3.54: status scripts win over sources; any exit-0 = up to date) */
+function taskStatusSpec(task: Taskfile['tasks'][string], baseDir: string): StatusSpec | undefined {
+  const st = task.status;
+  if (typeof st === 'string') return { mode: 'scripts', sh: [st] };
+  if (Array.isArray(st)) return { mode: 'scripts', sh: st };
+  if (st && typeof st === 'object' && Array.isArray(st.checksum)) return { mode: 'checksum', sources: st.checksum, baseDir };
+  if (task.sources?.length) return { mode: 'checksum', sources: task.sources, baseDir };
+  return undefined;
+}
+
 function hashPlan(name: string, deps: Node[], steps: CompiledStep[]): string {
   return JSON.stringify({
     name,
@@ -98,6 +109,8 @@ export async function buildTaskPlan(name: string, callVars: Record<string, unkno
   const maskedPre = task.preconditions?.map((pc) => ({ sh: render(pc.sh, scope, { strict: ctx.strictVars, where: `tasks.${name}.preconditions` }), msg: pc.msg }));
   const node: Node = {
     kind: 'task',
+    baseDir,
+    status: taskStatusSpec(task, baseDir),
     deferred,
     failfast: task.failfast,
     needsVar: (vn: string) => scope[vn] !== undefined && scope[vn] !== '',

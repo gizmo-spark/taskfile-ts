@@ -10,9 +10,9 @@ import type { Dep, RawCmd, RawDep, RawTask, RunMode, Step, Task, Taskfile, VarVa
 // Sources: research/taskfile-schema.json (taskfile.dev/schema.json) + behavior verified in go-task-src.
 const TASKFILE_KEYS = new Set(['version', 'vars', 'env', 'run', 'tasks', 'includes', 'dotenv', 'default', 'silent', 'shell']);
 const TASKFILE_UNPORTED = new Set(['output', 'method', 'use_gitignore', 'set', 'shopt', 'interval', 'defer', 'profile']);
-const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout', 'preconditions', 'requires', 'failfast']);
+const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout', 'preconditions', 'requires', 'failfast', 'status', 'sources', 'generates']);
 // known from the schema but not yet ported: they are WARNED and ignored (the rest of the task runs)
-const TASK_UNPORTED = new Set(['interactive', 'status', 'sources', 'generates', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch']);
+const TASK_UNPORTED = new Set(['interactive', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch']);
 const CMD_UNPORTED = new Set(['status', 'sources', 'generates', 'prompt', 'set', 'shopt']);
 const CMD_KEYS = new Set(['cmd', 'task', 'builtin', 'args', 'vars', 'dir', 'env', 'silent', 'ignore_error', 'platforms', 'timeout', 'echo', 'for', 'if']);
 
@@ -162,6 +162,9 @@ function normalizeTask(name: string, raw: RawTask | string | undefined, path: st
     preconditions: (map.preconditions as (string | { sh: string; msg?: string })[] | undefined)?.map((pc) => (typeof pc === 'string' ? { sh: pc } : pc)),
     requires: map.requires as { vars?: string[]; optional?: boolean }[] | undefined,
     failfast: map.failfast as boolean | undefined,
+    status: map.status as Task['status'],
+    sources: map.sources as string[] | undefined,
+    generates: map.generates as string[] | undefined,
   };
 }
 

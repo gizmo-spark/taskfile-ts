@@ -178,20 +178,26 @@ tasks:
     summary: s
     cmds:
       - echo ok`, args: ['a'] },
-  { id: 'task/status-up-to-date', cat: 'task', partial: true, exit: 0, out: ['always-runs'], yaml: `version: '3'
+  { id: 'task/status-up-to-date', cat: 'task', exit: 0, out: [], setup: (d) => fs.writeFileSync(path.join(d, 'flag.txt'), 'x'), yaml: `version: '3'
 tasks:
   a:
     status:
-      - exit 1
+      - test -f flag.txt
     cmds:
-      - echo always-runs`, args: ['a'] },
-  { id: 'task/sources-generates', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+      - echo should-not-run`, args: ['a'] },
+  { id: 'task/sources-generates', cat: 'task', exit: 0, out: ['copied'], setup: (d) => fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n'), yaml: `version: '3'
 tasks:
-  a:
-    sources: [./nope]
-    generates: [./nope2]
+  build:
+    sources: [src.txt]
+    generates: [out.txt]
     cmds:
-      - echo ran`, args: ['a'] },
+      - cp src.txt out.txt && echo copied`, args: ['build'] },
+  { id: 'task/sources-second-run', cat: 'task', exit: 0, out: [], stderr: ['up to date'], repeat: true, setup: (d) => fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n'), yaml: `version: '3'
+tasks:
+  build:
+    sources: [src.txt]
+    cmds:
+      - cp src.txt out.txt && echo copied`, args: ['build'] },
   { id: 'task/preconditions', cat: 'task', exit: 201, yaml: `version: '3'
 tasks:
   a:
@@ -443,7 +449,8 @@ for (const c of CASES) {
   };
   let ours;
   try { ours = run(OURS, c.args ?? []); } catch { ours = { code: -1, out: '', err: 'spawn-error' }; }
-  const oracle = ORACLE_OK ? run(['task', '-t'], c.args ?? []) : null;
+  if (c.repeat && ours.code === 0) { try { ours = run(OURS, c.args ?? []); } catch { /* keep first */ } }
+  const oracle = ORACLE_OK ? (c.repeat ? (run(['task', '-t'], c.args ?? []), run(['task', '-t'], c.args ?? [])) : run(['task', '-t'], c.args ?? [])) : null;
 
   const got = (c.out ?? []).every((s) => ours.out.includes(s)) && (c.stderr ?? []).every((s) => ours.err.includes(s));
   const exitOk = ours.code === c.exit;

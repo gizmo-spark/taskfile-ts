@@ -34,11 +34,13 @@ test('validate: version required and major v3', () => {
   assert.throws(() => validate({ ...base, version: '2' }), /v3 format/);
 });
 
-test('validate: invalid run blows up; status: only warns (not ported, phase 2)', () => {
+test('validate: invalid run blows up; status:/sources: are ported keys (no warning, fields kept)', () => {
   assert.throws(() => validate({ ...base, tasks: { a: { run: 'mucho' } } }), /run: invalid/);
-  const tf = validate({ ...base, tasks: { a: { status: ['test -f x'], cmds: ['echo vive'] } } });
+  const tf = validate({ ...base, tasks: { a: { status: ['test -f x'], sources: ['in.txt'], generates: ['out.txt'], cmds: ['echo vive'] } } });
   assert.ok(tf.tasks.a!.cmds?.length === 1, 'the task stays usable');
-  assert.match(takeWarnings().join(' '), /status/);
+  assert.deepEqual(tf.tasks.a!.status, ['test -f x']);
+  assert.deepEqual(tf.tasks.a!.sources, ['in.txt']);
+  assert.deepEqual(takeWarnings().filter((w) => /status|sources|generates/.test(w)), []);
 });
 
 test('graph: dep not found is SpecError; static cycle is CycleError with chain', () => {

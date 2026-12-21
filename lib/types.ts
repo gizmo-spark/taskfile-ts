@@ -56,6 +56,9 @@ export type Task = {
   ignoreError?: boolean;             // task level (official schema): applies to all its cmds
   timeout?: number;                  // ms — deadline of the FRAME (A2), not of the individual effect
   preconditions?: { sh: string; msg?: string }[]; // failing sh = ERROR with msg (vs if: which skips)
+  status?: string | string[] | { checksum: string[] }; // scripts: any exit 0 ⇒ up to date; checksum: fingerprint engine
+  sources?: string[];                  // ⇒ checksum mode (generates: accepted, informational)
+  generates?: string[];
   requires?: { vars?: string[]; optional?: boolean }[];
   failfast?: boolean;                // per-task: cancel siblings of this task's deps
 };
@@ -66,6 +69,9 @@ export type RawTask = Omit<Task, 'deps' | 'cmds'> & { deps?: RawDep[]; cmds?: St
 
 /** literal value | sh: dynamic (cache per string, phase 1 lite) | ref: object (phase 2: no clear support) */
 export type RawVar = string | number | boolean | unknown[] | { sh: string } | { value: unknown } | Record<string, unknown>;
+/** resolved status: spec carried by the task node (never re-parsed at run) */
+export type StatusSpec = { mode: 'scripts'; sh: string[] } | { mode: 'checksum'; sources: string[]; baseDir: string };
+
 export type ForSpec = { var?: string; split?: string; as?: string; matrix?: Record<string, unknown[]> } | unknown[];
 
 export type VarValue = string | number | boolean | unknown[] | Record<string, unknown>;

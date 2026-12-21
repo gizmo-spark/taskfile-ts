@@ -1,4 +1,7 @@
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { run } from '../lib/runner.ts';
 import { validate } from '../lib/validate.ts';
@@ -157,6 +160,35 @@ test('for: no KEY is injected (3.54 oracle: {{.KEY}} renders empty)', async () =
     tokens: ['a'], sink, spawn,
   });
   assert.deepEqual(state.calls, ['echo []']);
+});
+
+test('status: scripts — a zero exit skips cmds with "up to date" (3.54 oracle)', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-status-'));
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { a: { status: ['test -f flag.txt'], cmds: ['touch ran.txt'] } } }));
+  fs.writeFileSync(path.join(d, 'flag.txt'), 'x');                 // precondition met ⇒ up to date
+  const { sink, lines } = quietSink();
+  const res = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['a'], sink, parseYaml: (t) => JSON.parse(t) });
+  assert.equal(res.exitCode, 0);
+  assert.ok(lines.some((l) => /up to date/.test(l)), 'oracle-style message');
+  assert.ok(!fs.existsSync(path.join(d, 'ran.txt')), 'cmds must NOT have run');
+});
+
+test('sources: — checksum engine: run, up-to-date, re-run on content change (3.54 oracle)', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-src-'));
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { build: { sources: ['src.txt'], cmds: ['touch out.txt'] } } }));
+  fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n');
+  const Y = { parseYaml: (t: string) => JSON.parse(t) };
+  const { sink } = quietSink();
+  const r1 = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink, ...Y });
+  assert.equal(r1.exitCode, 0);
+  assert.ok(fs.existsSync(path.join(d, '.task', 'checksum', 'build')), 'stored at the go-task path');
+  const { sink: sink2, lines: l2 } = quietSink();
+  await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: sink2, ...Y });
+  assert.ok(l2.some((l) => /up to date/.test(l)), 'second run skips');
+  fs.writeFileSync(path.join(d, 'src.txt'), 'v2\n');
+  const { sink: sink3, lines: l3 } = quietSink();
+  await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: sink3, ...Y });
+  assert.ok(!l3.some((l) => /up to date/.test(l)), 'changed content ⇒ runs again');
 });
 
 test('defer: LIFO, after failure, errors ignored — EXIT_CODE carries the real code (3.54 oracle)', async () => {

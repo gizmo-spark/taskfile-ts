@@ -4,6 +4,7 @@
  * they return Cmds from the closed set; the core applies leases, dedup, cancellation and timings.
  */
 import { renderStepCompiled } from '../compile.ts';
+import { isStale, pendingChecksum, writeStoredChecksum } from '../fingerprint.ts';
 import type { StepResult } from '../types.ts';
 import type { CompiledStep } from '../compiled.ts';
 import type { GuardTest, Node } from './nodes.ts';
@@ -243,18 +244,18 @@ const taskStrategy = {
     if (f.node.kind !== 'task') return [];
     const node = f.node;
     if (node.guard?.type === 'platforms') {
-      return node.guard.accepts.includes(svc.platform) ? this.deps(f) : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
+      return node.guard.accepts.includes(svc.platform) ? this.deps(f, svc) : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
     }
     if (node.guard?.type === 'shellProbe' && !svc.dry) return [{ op: 'probe', test: node.guard }];
-    return this.deps(f);
+    return this.deps(f, svc);
   },
-  deps(f: Frame): Cmd[] {
+  deps(f: Frame, svc: Svc): Cmd[] {
     if (f.node.kind !== 'task') return [];
     f.state.phase = 'deps';
-    if (!f.node.deps.length) return this.pre(f);
+    if (!f.node.deps.length) return this.pre(f, svc);
     return [{ op: 'schedule', nodes: [{ kind: 'parallel', items: f.node.deps }] }];
   },
-  pre(f: Frame): Cmd[] {
+  pre(f: Frame, svc: Svc): Cmd[] {
     if (f.node.kind !== 'task') return [];
     const node = f.node;
     // requires: presence of declared vars (values already resolved in compile)
@@ -266,10 +267,27 @@ const taskStrategy = {
       }
     }
     const pre = node.preconditions ?? [];
-    if (!pre.length) return this.body(f);
+    if (!pre.length) return this.status(f, svc);
     f.state.phase = 'pre';
     f.state.preIdx = 0;
     return [{ op: 'probe', test: { type: 'shellProbe', script: pre[0]?.sh ?? 'true', dir: '.' } }];
+  },
+  /** 🖥 status:/sources: gate (3.54): scripts — any exit 0 = up to date; checksum — .task/ fingerprint */
+  status(f: Frame, svc: Svc): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    const spec = f.node.status;
+    if (!spec) return this.body(f);
+    if (spec.mode === 'checksum') {
+      if (!isStale({ sources: spec.sources, baseDir: spec.baseDir, task: f.node.name })) return this.upToDate(f);
+      return this.body(f);
+    }
+    f.state.phase = 'status';
+    f.state.stIdx = 0;
+    return [{ op: 'probe', test: { type: 'shellProbe', script: spec.sh[0] ?? 'true', dir: f.node.baseDir } }];
+  },
+  upToDate(f: Frame): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    return [{ op: 'echo', text: `Task "${f.node.name}" is up to date` }, { op: 'finish', result: { status: 'done', exitCode: 0 } }];
   },
   body(f: Frame): Cmd[] {
     if (f.node.kind !== 'task') return [];
@@ -277,9 +295,15 @@ const taskStrategy = {
     return [{ op: 'schedule', nodes: [f.node.body] }];
   },
   /** defer: LIFO, errors ignored, result of the task is whatever body/deps produced */
-  goDeferred(f: Frame, final: NodeResult): Cmd[] {
+  goDeferred(f: Frame, final: NodeResult, _svc: Svc): Cmd[] {
     if (f.node.kind !== 'task') return [{ op: 'finish', result: final }];
     f.state.final = final;
+    // fingerprint engine: persist the checksum only after a clean close (never in dry)
+    const sp = f.node.kind === 'task' ? f.node.status : undefined;
+    if (sp?.mode === 'checksum' && final.status === 'done' && f.node.kind === 'task' && !_svc.dry) {
+      const cur = pendingChecksum({ sources: sp.sources, baseDir: sp.baseDir, task: f.node.name });
+      if (cur) writeStoredChecksum({ sources: sp.sources, baseDir: sp.baseDir, task: f.node.name }, cur);
+    }
     // 3.54 oracle: EXIT_CODE = the code the task is closing with (0 when it succeeded)
     f.state.ec = final.status === 'failed' ? final.exitCode : 0;
     const q = [...f.node.deferred].reverse();
@@ -297,14 +321,24 @@ const taskStrategy = {
         if (ev.code !== 0) return [{ op: 'finish', result: { status: 'failed', kind: 'engine', exitCode: 1, message: pre[idx]?.msg ?? `precondition failed: ${pre[idx]?.sh ?? ''}` } }];
         f.state.preIdx = idx + 1;
         if ((f.state.preIdx as number) < pre.length) return [{ op: 'probe', test: { type: 'shellProbe', script: pre[f.state.preIdx as number]?.sh ?? 'true', dir: '.' } }];
+        return this.status(f, svc);
+      }
+      if (f.state.phase === 'status') {
+        if (ev.code === 0) return this.upToDate(f);   // oracle: exit 0 in ANY status script = up to date
+        const spec = f.node.kind === 'task' ? f.node.status : undefined;
+        const next = Number(f.state.stIdx ?? 0) + 1;
+        if (spec?.mode === 'scripts' && next < spec.sh.length) {
+          f.state.stIdx = next;
+          return [{ op: 'probe', test: { type: 'shellProbe', script: spec.sh[next] ?? 'true', dir: f.node.kind === 'task' ? f.node.baseDir : '.' } }];
+        }
         return this.body(f);
       }
-      return this.deps(f);   // root guard if
+      return this.deps(f, svc);   // root guard if
     }
     if (ev.type !== 'childDone') return [];
     const handlers: Record<string, () => Cmd[]> = {
-      deps: () => ev.result.status === 'failed' ? this.goDeferred(f, ev.result) : this.pre(f),
-      body: () => this.goDeferred(f, ev.result),
+      deps: () => ev.result.status === 'failed' ? this.goDeferred(f, ev.result, svc) : this.pre(f, svc),
+      body: () => this.goDeferred(f, ev.result, svc),
       deferred: () => {
         const q = (f.state.deferredQueue ?? []) as Node[];
         q.shift();

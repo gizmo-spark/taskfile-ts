@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-21T22:55:50.346Z",
- "conformance": 86,
+ "generated": "2026-12-21T22:57:01.761Z",
+ "conformance": 90,
  "oracle": "go-task present",
  "results": [
   {
@@ -258,15 +258,22 @@
   {
    "id": "for/split",
    "cat": "for",
-   "status": "fail",
+   "status": "pass",
    "note": "string vars treated as single ITEM; split=/as: = phase 2",
    "oracle": "match"
   },
   {
    "id": "for/matrix",
    "cat": "for",
-   "status": "fail",
+   "status": "pass",
    "note": "cartesian matrices not ported (phase 2)",
+   "oracle": "match"
+  },
+  {
+   "id": "for/as",
+   "cat": "for",
+   "status": "pass",
+   "note": "",
    "oracle": "match"
   },
   {

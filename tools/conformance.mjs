@@ -286,7 +286,7 @@ tasks:
       - cmd: echo i={{.ITEM}}
         for:
           var: L`, args: ['a'] },
-  { id: 'for/split', cat: 'for', fail: true, exit: 0, out: ['i=a b'], yaml: `version: '3'
+  { id: 'for/split', cat: 'for', exit: 0, out: ['i=a', 'i=b'], yaml: `version: '3'
 vars:
   S: a b
 tasks:
@@ -296,14 +296,24 @@ tasks:
         for:
           var: S
           split: ' '`, args: ['a'] },
-  { id: 'for/matrix', cat: 'for', partial: true, exit: 0, yaml: `version: '3'
+  { id: 'for/matrix', cat: 'for', exit: 0, out: ['k=p', 'k=q'], yaml: `version: '3'
 tasks:
   a:
     cmds:
-      - cmd: echo {{.K1}}
+      - cmd: echo k={{.ITEM.K1}}
         for:
           matrix:
-            K1: [p]`, args: ['a'] },
+            K1: [p, q]`, args: ['a'] },
+  { id: 'for/as', cat: 'for', exit: 0, out: ['v=x', 'v=y'], yaml: `version: '3'
+vars:
+  L: [x, y]
+tasks:
+  a:
+    cmds:
+      - cmd: echo v={{.val}}
+        for:
+          var: L
+          as: val`, args: ['a'] },
 
   // ── cli ─────────────────────────────────────────────────────────────────
   { id: 'cli/kv', cat: 'cli', exit: 0, out: ['cli'], yaml: `version: '3'

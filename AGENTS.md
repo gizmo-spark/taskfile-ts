@@ -85,3 +85,10 @@ drivers, captures and reports are the dynamic plane (see research/ESPECIFICACION
 
 Algorithmic files (compile/validate/strategies/loop) must keep consuming registries; do not add
 `if (kind === …)` knowledge there. Tests: every new registration point needs one caller-side IoC test.
+
+## Two-home rule (memory, 2026-12-21)
+
+This repo (personal, MIT) is the ENGINE upstream. A private work copy (with its own CLI-shim `plugins/`, `web/` and
+vendored ts-sh/lint) consumes this engine via whitelisted copies. Sync direction is ONE-WAY, WHITELISTED (`lib/ tools/ test/ lint/ docs`), NEVER
+`rsync --delete` from here (it deleted the house `plugins/` once). House-specific integrations (host-CLI shim, internal lint fallback) live only there. Ritual before "done": unit(node+bun) → selfhost →
+golden → e2e → recipe-lint → conformance --write/--check → (in the house copy) real host-CLI dogfood of the installed command.

@@ -3,8 +3,8 @@
 
 | # | Feature (conformance 🟡/⛔) | Extension point | Files touched |
 |---|---|---|---|
-| 1 | status + sources/generates + .task/checksum | NEW registry: fingerprinters (manifest-level, per task) consumed in task pre() | extensions.ts (+new registry), lib/fingerprint.ts (new), nodes.ts (field) |
-| 2 | run: when_changed (faithful plan-hash) | depends on #1 (same hasher) | fingerprint.ts |
+| 1 | ✅ DONE 2026-12-21: status+sources+generates con lib/fingerprint.ts (.task/checksum, content-hash, globs→stale); conformance 94% | — | — |
+| 2 | PENDIENTE chiquito: run: when_changed a nivel cmd usa el mismo hasher (fase 2) | fingerprint.ts | — |
 | 3 | ✅ DONE 2026-12-21: for split/as/matrix/literal faithful to probed 3.54 oracle (KEY dropped; matrix via {{.ITEM.K}}); conformance 86→90% | — | — |
 | 4 | output: prefixed/group (WrapWriter ⚙️) | registry of writers: sink built from ext.writers[style] | extensions.ts (+writers), lib/writers.ts (new) |
 | 5 | ✅ DONE 2026-12-21: defer + EXIT_CODE fiel al oraculo (sentinel, LIFO, ec=0 al triunfar); conformance 90→92% | — | — |

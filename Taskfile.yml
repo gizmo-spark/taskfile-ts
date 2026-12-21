@@ -58,6 +58,45 @@ tasks:
           echo "WARN: bun not installed — skipping AOT build"
         fi
 
+  ci-unit:
+    desc: engine unit suite (node)
+    cmds:
+      - node --test "test/**/*.test.ts"
+
+  ci-unit-bun:
+    desc: engine unit suite (bun)
+    cmds:
+      - bun test test/
+
+  ci-selfhost:
+    desc: semantic regression via lib/ as library
+    cmds:
+      - node tools/selfhost.mjs
+
+  ci-golden:
+    desc: parity vs go-task oracle
+    cmds:
+      - node tools/golden.mjs
+
+  ci-typecheck:
+    desc: strict tsc (AOT prerequisite)
+    cmds:
+      - npx tsc --noEmit
+
+  ci-e2e:
+    desc: self-hosted e2e via this runner
+    cmds:
+      - bash e2e/run.sh
+
+  ci-smoke-binary:
+    desc: the compiled binary must survive the repo's own taskfiles
+    cmds:
+      - ./dist/taskrun version
+      - ./dist/taskrun --file examples/Taskfile.golden.yml all
+      - 'ec=0; ./dist/taskrun --file examples/Taskfile.golden.yml rambo >/dev/null 2>&1 || ec=$?; test "$ec" -eq 201'
+      - './dist/taskrun --file examples/Taskfile.yml deps-paralelas | grep "deploy final"'
+
+
   quick:
     desc: fast loop while iterating (unit + selfhost only)
     cmds:

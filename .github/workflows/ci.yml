@@ -28,18 +28,15 @@ jobs:
       - if: matrix.runtime == 'bun'
         uses: oven-sh/setup-bun@v2
       - run: npm ci --no-audit --no-fund
-      - name: typecheck (AOT prerequisite)
-        run: npx tsc --noEmit
-      - name: unit (node)
-        if: matrix.runtime == 'node'
-        run: node --test "test/**/*.test.ts"
-      - name: unit (bun)
-        if: matrix.runtime == 'bun'
-        run: bun test test/
+      # CI as a taskfile: la definición vive en Taskfile.yml; esto solo es glue de plataforma
+      - name: typecheck
+        run: node bin/taskrun --file Taskfile.yml ci-typecheck
+      - name: unit
+        run: ${{ matrix.runtime == 'bun' && 'bun bin/taskrun --file Taskfile.yml ci-unit-bun' || 'node bin/taskrun --file Taskfile.yml ci-unit' }}
       - name: self-host regression
-        run: ${{ matrix.runtime == 'bun' && 'bun' || 'node' }} tools/selfhost.mjs
-      - name: e2e (the runner runs its own suite)
-        run: bash e2e/run.sh
+        run: node bin/taskrun --file Taskfile.yml ci-selfhost
+      - name: e2e
+        run: node bin/taskrun --file Taskfile.yml ci-e2e
 
   golden:
     # parity vs the real go-task binary — the repo's core claim, enforced
@@ -54,7 +51,7 @@ jobs:
         run: |
           curl -sL https://taskfile.dev/install.sh | sh -s -- -d -b "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: node tools/golden.mjs
+      - run: node bin/taskrun --file Taskfile.yml ci-golden
 
   self-host:
     needs: test
@@ -68,7 +65,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - run: bash e2e/run.sh
+      - run: node bin/taskrun --file Taskfile.yml ci-e2e
 
   binaries:
     # UN run, cadena real: los binarios se compilan SOLO si los checks de arriba pasaron.
@@ -92,8 +89,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: npm ci --no-audit --no-fund
-      - run: npx tsc --noEmit
-      - run: node --test "test/**/*.test.ts"
+      - run: node bin/taskrun --file Taskfile.yml ci-typecheck
+      - run: node bin/taskrun --file Taskfile.yml ci-unit
       - name: AOT compile
         run: |
           AOT=${{ matrix.cross && '--no-aot' || '--aot' }}
@@ -101,12 +98,8 @@ jobs:
       - name: smoke — the binary runs real Taskfiles end to end
         if: ${{ !matrix.cross }}
         run: |
-          B=./dist/taskrun-${{ matrix.target }}
-          chmod +x "$B"
-          "$B" version
-          "$B" --file examples/Taskfile.golden.yml all
-          ec=0; "$B" --file examples/Taskfile.golden.yml rambo >/dev/null 2>&1 || ec=$?; test "$ec" -eq 201 && echo "exit 201 ok"
-          "$B" --file examples/Taskfile.yml deps-paralelas | grep "deploy final"
+          cp dist/taskrun-${{ matrix.target }} dist/taskrun && chmod +x dist/taskrun
+          node bin/taskrun --file Taskfile.yml ci-smoke-binary
       - uses: actions/upload-artifact@v4
         with:
           name: taskrun-${{ matrix.target }}

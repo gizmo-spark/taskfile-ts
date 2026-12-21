@@ -1,3 +1,22 @@
+
+## Post-ADR-023 plan: every remaining item as a REGISTRATION (not a core edit)
+
+| # | Feature (conformance 🟡/⛔) | Extension point | Files touched |
+|---|---|---|---|
+| 1 | status + sources/generates + .task/checksum | NEW registry: fingerprinters (manifest-level, per task) consumed in task pre() | extensions.ts (+new registry), lib/fingerprint.ts (new), nodes.ts (field) |
+| 2 | run: when_changed (faithful plan-hash) | depends on #1 (same hasher) | fingerprint.ts |
+| 3 | for: split / as / matrix | var form `list` + expand read `for:` options — ZERO registry, pure parse | validate.ts, nodes.ts expand |
+| 4 | output: prefixed/group (WrapWriter ⚙️) | registry of writers: sink built from ext.writers[style] | extensions.ts (+writers), lib/writers.ts (new) |
+| 5 | defer: EXIT_CODE + fresh signal | task strategy already holds deferred[]; add EXIT_CODE special at close | strategies.ts goDeferred |
+| 6 | prompt: / interactive | new driver `prompt` in ext.drivers (drivers ARE the registry) | extensions.ts + builtins |
+| 7 | --force/--force-all, --status | flags → opts passed to fingerprinters registry | runner.ts + bin |
+| 8 | e2e plugin (capture:🖥 / outputs⚙️) | FIRST real external consumer of the manifest: http/assert builtins, batches strategy | separate plugin project (ADR-011 rule of three) |
+| 9 | dotenv per-task + propagation | var form exists; envChain merge missing | nodes.ts (2 lines) |
+| 10 | ts-sh: globs, pipeline streaming, $() | own repo; driver interface unchanged | deps/ts-sh |
+
+Attack order (conformance ROI + dependencies): 3 → 5 → 1+2 → 4 → 7 → 6 → 9 → 8 → 10.
+Each lands with: feature + regenerated conformance baseline + one IoC test for its registration point.
+
 # TODO — taskrunner (v4: composite + visitor strategies first)
 
 North star: ESPECIFICACION §K (VM of DSLs). Design of the current milestone: §L (true composite, strategy

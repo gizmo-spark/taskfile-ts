@@ -46,7 +46,7 @@ jobs:
           chmod +x "$B"
           "$B" version
           "$B" --file examples/Taskfile.golden.yml all
-          "$B" --file examples/Taskfile.golden.yml rambo >/dev/null 2>&1; test $? -eq 201 && echo "exit 201 ok"
+          ec=0; "$B" --file examples/Taskfile.golden.yml rambo >/dev/null 2>&1 || ec=$?; test "$ec" -eq 201 && echo "exit 201 ok"
           # self-test: the binary executes the repo's own e2e Taskfile (test sub-suite via fixtures)
           "$B" --file examples/Taskfile.yml deps-paralelas | grep "deploy final"
 

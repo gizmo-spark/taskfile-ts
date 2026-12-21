@@ -81,7 +81,7 @@ const cases = [
 
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 const run = (cmd, args) => {
-  const r = spawnSync(cmd, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, TASKRUNNER_SHELL: 'bash' } });
+  const r = spawnSync(cmd, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, TASKRUNNER_SHELL: 'bash', GITHUB_ACTIONS: 'false', RUNNER_DEBUG: undefined } });
   const lines = stripAnsi(r.stdout ?? '').split('\n').map((l) => l.trim()).filter(Boolean).sort();
   return { lines, exit: r.status };
 };

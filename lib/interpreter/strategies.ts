@@ -188,6 +188,14 @@ function label(item: unknown): string {
   return typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item);
 }
 
+/** patch the EXIT_CODE sentinel (see nodes.ts) into the deferred effect right before it runs */
+function withExitCode(n: Node, ec: number): Node {
+  if (n.kind !== 'effect') return n;
+  const cmd = String(n.step.args.cmd ?? '').replaceAll('\u0001', String(ec));
+  const echo = n.step.echo ? String(n.step.echo).replaceAll('\u0001', String(ec)) : n.step.echo;
+  return { ...n, step: { ...n.step, args: { ...n.step.args, cmd }, echo } };
+}
+
 /** ---------------- call: join into the core (dedup/cycles are decided by loop.ts) ---------------- */
 const callStrategy = {
   start(f: Frame): Cmd[] {
@@ -272,11 +280,13 @@ const taskStrategy = {
   goDeferred(f: Frame, final: NodeResult): Cmd[] {
     if (f.node.kind !== 'task') return [{ op: 'finish', result: final }];
     f.state.final = final;
+    // 3.54 oracle: EXIT_CODE = the code the task is closing with (0 when it succeeded)
+    f.state.ec = final.status === 'failed' ? final.exitCode : 0;
     const q = [...f.node.deferred].reverse();
     f.state.deferredQueue = q;
     if (!q.length) return [{ op: 'finish', result: final }];
     f.state.phase = 'deferred';
-    return [{ op: 'schedule', nodes: [q[0] as Node] }];
+    return [{ op: 'schedule', nodes: [withExitCode(q[0] as Node, Number(f.state.ec))] }];
   },
   event(f: Frame, ev: Ev, svc: Svc): Cmd[] {
     if (f.node.kind !== 'task') return [];
@@ -298,7 +308,7 @@ const taskStrategy = {
       deferred: () => {
         const q = (f.state.deferredQueue ?? []) as Node[];
         q.shift();
-        return q.length ? [{ op: 'schedule', nodes: [q[0] as Node] }] : [{ op: 'finish', result: (f.state.final ?? ev.result) as NodeResult }];
+        return q.length ? [{ op: 'schedule', nodes: [withExitCode(q[0] as Node, Number(f.state.ec ?? 0))] }] : [{ op: 'finish', result: (f.state.final ?? ev.result) as NodeResult }];
       },
     };
     return (handlers[String(f.state.phase)] ?? (() => [{ op: 'finish', result: ev.result } as Cmd]))();

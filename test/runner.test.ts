@@ -159,6 +159,39 @@ test('for: no KEY is injected (3.54 oracle: {{.KEY}} renders empty)', async () =
   assert.deepEqual(state.calls, ['echo []']);
 });
 
+test('defer: LIFO, after failure, errors ignored — EXIT_CODE carries the real code (3.54 oracle)', async () => {
+  const { spawn, state } = makeSpawn((s) => (s === 'boom' ? { code: 3 } : undefined));
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: [{ defer: 'echo ec={{.EXIT_CODE}}' }, 'boom'] } }),
+    tokens: ['a'], sink, spawn,
+  });
+  // Arrange/Act done; Assert: body fails AFTER close, defer sees the exit code, task result is the failure
+  assert.deepEqual(state.calls, ['boom', 'echo ec=3']);
+  assert.notEqual(res.exitCode, 0);
+});
+
+test('defer: EXIT_CODE is 0 when the task succeeds', async () => {
+  const { spawn, state } = makeSpawn(() => undefined);
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: [{ defer: 'echo ec={{.EXIT_CODE}}' }, 'ok'] } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.equal(res.exitCode, 0);
+  assert.deepEqual(state.calls, ['ok', 'echo ec=0']);
+});
+
+test('defer: LIFO order across several defers', async () => {
+  const { spawn, state } = makeSpawn(() => undefined);
+  const { sink } = quietSink();
+  await run({
+    taskfile: tf({ a: { cmds: [{ defer: 'echo d1' }, { defer: 'echo d2' }, 'ok'] } }),
+    tokens: ['a'], sink, spawn,
+  });
+  assert.deepEqual(state.calls, ['ok', 'echo d2', 'echo d1']);
+});
+
 test('vars: layers — task beats CLI; CLI reaches a task without its var', async () => {
   const { spawn, state } = makeSpawn((script) => (script.startsWith('echo') ? { out: script + '\n' } : undefined));
   const { sink } = quietSink();

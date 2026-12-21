@@ -49,7 +49,9 @@ function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: Co
   if (rawStep.for && (!Array.isArray(rawStep.for) ? Object.keys(rawStep.for).length : rawStep.for.length)) {
     return { kind: 'expand', for: rawStep.for as ForSpec, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
   }
-  const rendered = renderStepCompiled(rawStep, scope, ctx, baseDir, where);
+  // 3.54 oracle: {{.EXIT_CODE}} in a defer: is resolved at CLOSE time, not at plan time —
+  // a sentinel survives rendering and the task strategy patches the real exit code in.
+  const rendered = renderStepCompiled(rawStep, rawStep.deferred ? { ...scope, EXIT_CODE: '\u0001' } : scope, ctx, baseDir, where);
   if (ctx.secretNames?.size && rendered.echo) {
     for (const sn of ctx.secretNames) {
       const val = scope[sn];
@@ -84,7 +86,7 @@ export async function buildTaskPlan(name: string, callVars: Record<string, unkno
   const cmds = task.cmds ?? [];
   const envChain = { ...(ctx.taskfile.env ?? {}), ...(task.env ?? {}) } as Record<string, string>;
   const all: Node[] = cmds.map((s, i) => cmdNode(s, scope, ctx, baseDir, `tasks.${name}.cmds[${i}]`, envChain, task.ignoreError));
-  const isDeferred = (nd: Node): boolean => nd.kind === 'effect' && Boolean((nd as { step?: { _deferred?: boolean } }).step?._deferred);
+  const isDeferred = (nd: Node): boolean => nd.kind === 'effect' && Boolean((nd as { step?: { deferred?: boolean } }).step?.deferred);
   const deferred = all.filter(isDeferred);
   const items = all.filter((nd) => !isDeferred(nd));
   const body: Node = { kind: 'seq', items };

@@ -219,12 +219,12 @@ tasks:
     interactive: true
     cmds:
       - echo ran`, args: ['a'] },
-  { id: 'task/defer', cat: 'task', fail: true, exit: 0, yaml: `version: '3'
+  { id: 'task/defer', cat: 'task', exit: 201, out: ['cleanup ec=3'], yaml: `version: '3'
 tasks:
   a:
     cmds:
-      - defer: echo d
-      - echo ran`, args: ['a'] },
+      - defer: echo "cleanup ec={{.EXIT_CODE}}"
+      - cmd: sh -c 'exit 3'`, args: ['a'] },
   { id: 'task/failfast', cat: 'task', exit: 201, yaml: `version: '3'
 tasks:
   a:

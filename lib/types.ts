@@ -16,6 +16,8 @@ export type Step = {
   dir?: string;
   env?: Record<string, string>;
   silent?: boolean;
+  /** cmd-level defer: — planned as an effect, executed LIFO at task close with EXIT_CODE patched in */
+  deferred?: boolean;
   /** ignore ONLY command errors (kind exit/timeout); never engine ones (DIF #21) */
   ignoreError?: boolean;
   platforms?: string[];              // ['linux/amd64', …] — mismatch ⇒ silent skip (success)

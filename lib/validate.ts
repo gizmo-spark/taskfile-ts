@@ -13,7 +13,7 @@ const TASKFILE_UNPORTED = new Set(['output', 'method', 'use_gitignore', 'set', '
 const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout', 'preconditions', 'requires', 'failfast']);
 // known from the schema but not yet ported: they are WARNED and ignored (the rest of the task runs)
 const TASK_UNPORTED = new Set(['interactive', 'status', 'sources', 'generates', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch']);
-const CMD_UNPORTED = new Set(['status', 'sources', 'generates', 'prompt', 'defer', 'set', 'shopt']);
+const CMD_UNPORTED = new Set(['status', 'sources', 'generates', 'prompt', 'set', 'shopt']);
 const CMD_KEYS = new Set(['cmd', 'task', 'builtin', 'args', 'vars', 'dir', 'env', 'silent', 'ignore_error', 'platforms', 'timeout', 'echo', 'for', 'if']);
 
 let warnings: string[] = [];
@@ -70,7 +70,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
   if (Array.isArray(raw) || raw === null || typeof raw !== 'object') throw new SpecError('cmd must be a string or map', path);
   const map = raw as Record<string, unknown>;
   if (map.defer !== undefined && Object.keys(map).length === 1) {
-    return { driver: 'shell', args: { cmd: String(map.defer) }, ignoreError: true, echo: `defer (ignored): ${String(map.defer)}`, _deferred: true } as Step;
+    return { driver: 'shell', args: { cmd: String(map.defer) }, ignoreError: true, echo: String(map.defer), deferred: true } as Step;
   }
   for (const k of Object.keys(map)) if (CMD_UNPORTED.has(k)) warnings.push(`cmd with "${k}:" not ported — ignored`);
   checkKeys(map, new Set([...CMD_KEYS, ...CMD_UNPORTED]), path);

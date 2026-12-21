@@ -103,6 +103,7 @@ async function main() {
     parallel: Boolean(flags.parallel), concurrency: flags.concurrency ? Number(flags.concurrency) : undefined,
     silent: Boolean(flags.silent), silentTasks: flags.silentTask ? [flags.silentTask] : [], exitCodePassthrough: Boolean(flags.exitCode),
   });
+  for (const w of m.takeWarnings()) console.error(`taskrun ⚠ ${w}`);
   for (const outcome of res.report.outcomes.values()) {
     if (outcome.status === 'failed' && !flags.json) console.error(`taskrun ✘ ${outcome.name}: ${outcome.error?.message ?? 'failure'}`);
   }

@@ -1,0 +1,301 @@
+{
+ "generated": "2026-12-21T17:08:34.555Z",
+ "conformance": 79,
+ "oracle": "go-task present",
+ "results": [
+  {
+   "id": "root/version-required",
+   "cat": "root",
+   "status": "fail",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/vars",
+   "cat": "root",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/env",
+   "cat": "root",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/run-default",
+   "cat": "root",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/silent",
+   "cat": "root",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/dotenv",
+   "cat": "root",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/includes-1level",
+   "cat": "root",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/includes-alias",
+   "cat": "root",
+   "status": "fail",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/output",
+   "cat": "root",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "root/watch-interval",
+   "cat": "root",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/cmds-list",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/cmd-singular",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/deps-parallel",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/vars-local",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/env-local",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/dir",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/run-once",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/platforms-skip",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/if-skip",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/aliases",
+   "cat": "task",
+   "status": "fail",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/ignore-error",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/timeout-task",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/summary",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/status-up-to-date",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/sources-generates",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/preconditions",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/requires",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/prompt",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/interactive",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/defer",
+   "cat": "task",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "task/failfast",
+   "cat": "task",
+   "status": "partial",
+   "oracle": "diff"
+  },
+  {
+   "id": "var/value-key",
+   "cat": "vars",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "var/sh-cached",
+   "cat": "vars",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "var/ref",
+   "cat": "vars",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "var/secret",
+   "cat": "vars",
+   "status": "fail",
+   "oracle": "diff"
+  },
+  {
+   "id": "for/var-list",
+   "cat": "for",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "for/split",
+   "cat": "for",
+   "status": "fail",
+   "oracle": "diff"
+  },
+  {
+   "id": "for/matrix",
+   "cat": "for",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "cli/kv",
+   "cat": "cli",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "cli/cli-args",
+   "cat": "cli",
+   "status": "fail",
+   "oracle": "diff"
+  },
+  {
+   "id": "cli/dry",
+   "cat": "cli",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "cli/concurrency",
+   "cat": "cli",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "cli/failfast",
+   "cat": "cli",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "cli/exit-code-x",
+   "cat": "cli",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "sem/declared-join-order",
+   "cat": "semantics",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "sem/task-ref",
+   "cat": "semantics",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "sem/engine-not-ignored",
+   "cat": "semantics",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "sem/timeout-cmd-124",
+   "cat": "semantics",
+   "status": "pass",
+   "oracle": "diff"
+  },
+  {
+   "id": "sem/symbolic-exit",
+   "cat": "semantics",
+   "status": "pass",
+   "oracle": "diff"
+  }
+ ]
+}

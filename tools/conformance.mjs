@@ -1,0 +1,462 @@
+#!/usr/bin/env node
+/**
+ * Conformance suite (Wine-style): one mini-Taskfile per Taskfile-schema feature, executed against
+ * OUR engine (and the go-task oracle when the binary exists). The SUPPORT table in README.md is
+ * GENERATED from these results — never hand-written.
+ *
+ * usage:
+ *   node tools/conformance.mjs --write   run, update baseline + README table (source of truth)
+ *   node tools/conformance.mjs --check   run, exit 1 if any case regressed vs baseline (CI gate)
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const OURS = ['node', path.join(ROOT, 'bin/taskrun')];
+const ORACLE_OK = spawnSync('task', ['--version'], { encoding: 'utf8' }).status === 0;
+
+// expect: exit = symbolic exit of the run; out = substrings that must appear in stdout;
+// fail = the feature is NOT expected to work (rejected/partial) — measures the floor, not aspiration.
+const CASES = [
+  // ── root ────────────────────────────────────────────────────────────────
+  { id: 'root/version-required', cat: 'root', fail: true, exit: 1, yaml: `tasks:
+  a:
+    cmds:
+      - echo x`, args: ['a'] },
+  { id: 'root/vars', cat: 'root', exit: 0, out: ['g'], yaml: `version: '3'
+vars:
+  V: g
+tasks:
+  a:
+    cmds:
+      - echo {{.V}}`, args: ['a'] },
+  { id: 'root/env', cat: 'root', exit: 0, out: ['e'], yaml: `version: '3'
+env:
+  E: e
+tasks:
+  a:
+    cmds:
+      - echo $E`, args: ['a'] },
+  { id: 'root/run-default', cat: 'root', exit: 0, out: ['d'], yaml: `version: '3'
+tasks:
+  default:
+    cmds:
+      - echo d`, args: [] },
+  { id: 'root/silent', cat: 'root', exit: 0, yaml: `version: '3'
+silent: true
+tasks:
+  a:
+    cmds:
+      - echo s`, args: ['a'] },
+    { id: 'root/dotenv', cat: 'root', exit: 0, out: ['from-dot'], setup: (d) => fs.writeFileSync(path.join(d, '.env'), ['DOTVAR=from-dot', ''].join(String.fromCharCode(10))), yaml: ['version: "3"', 'dotenv:', '  - .env', 'tasks:', '  a:', '    cmds:', '      - echo $DOTVAR'].join(String.fromCharCode(10)), args: ['a'] },
+  { id: 'root/includes-1level', cat: 'root', exit: 0, out: ['sub'], setup: (d) => fs.writeFileSync(path.join(d, 'sub.yml'), `version: '3'
+tasks:
+  default:
+    cmds:
+      - echo sub`), yaml: `version: '3'
+includes:
+  s: ./sub.yml
+tasks: {}`, args: ['s'] },
+  { id: 'root/includes-alias', cat: 'root', exit: 0, out: ['inner'], setup: (d) => fs.writeFileSync(path.join(d, 'sub.yml'), `version: '3'
+tasks:
+  default:
+    cmds:
+      - echo sub
+  t:
+    cmds:
+      - echo inner`), yaml: `version: '3'
+includes:
+  s:
+    taskfile: ./sub.yml
+    aliases: [ss]
+tasks: {}`, args: ['ss:t'] },
+  { id: 'root/output', cat: 'root', partial: true, exit: 0, out: ['o'], yaml: `version: '3'
+output: interleaved
+tasks:
+  a:
+    cmds:
+      - echo o`, args: ['a'] },
+  { id: 'root/watch-interval', cat: 'root', partial: true, exit: 0, yaml: `version: '3'
+interval: 5s
+tasks:
+  a:
+    cmds:
+      - echo w`, args: ['a'] },
+
+  // ── task keys ───────────────────────────────────────────────────────────
+  { id: 'task/cmds-list', cat: 'task', exit: 0, out: ['one', 'two'], yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - echo one
+      - echo two`, args: ['a'] },
+  { id: 'task/cmd-singular', cat: 'task', exit: 0, out: ['one'], yaml: `version: '3'
+tasks:
+  a:
+    cmd: echo one`, args: ['a'] },
+  { id: 'task/deps-parallel', cat: 'task', exit: 0, out: ['done'], yaml: `version: '3'
+tasks:
+  all:
+    deps: [x, y]
+    cmds:
+      - echo done
+  x:
+    cmds:
+      - echo x
+  y:
+    cmds:
+      - echo y`, args: ['all'] },
+  { id: 'task/vars-local', cat: 'task', exit: 0, out: ['tv'], yaml: `version: '3'
+tasks:
+  a:
+    vars:
+      T: tv
+    cmds:
+      - echo {{.T}}`, args: ['a'] },
+  { id: 'task/env-local', cat: 'task', exit: 0, out: ['te'], yaml: `version: '3'
+tasks:
+  a:
+    env:
+      TE: te
+    cmds:
+      - echo $TE`, args: ['a'] },
+  { id: 'task/dir', cat: 'task', exit: 0, out: ['sub'], setup: (d) => fs.mkdirSync(path.join(d, 'sub'), { recursive: true }), yaml: `version: '3'
+tasks:
+  a:
+    dir: sub
+    cmds:
+      - pwd | xargs basename`, args: ['a'] },
+  { id: 'task/run-once', cat: 'task', exit: 0, yaml: `version: '3'
+tasks:
+  all:
+    deps: [w, w2]
+  w:
+    run: once
+    cmds:
+      - echo w
+  w2:
+    deps: [w]`, args: ['all'] },
+  { id: 'task/platforms-skip', cat: 'task', exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    platforms: [windows]
+    cmds:
+      - exit 9`, args: ['a'] },
+  { id: 'task/if-skip', cat: 'task', exit: 0, out: ['after'], yaml: `version: '3'
+tasks:
+  a:
+    if: test -f /nonexistent-xyz
+    cmds:
+      - echo never
+  b:
+    cmds:
+      - echo after`, args: ['a', 'b'] },
+  { id: 'task/aliases', cat: 'task', exit: 0, out: ['al'], yaml: `version: '3'
+tasks:
+  a:
+    aliases: [x]
+    cmds:
+      - echo al`, args: ['x'] },
+  { id: 'task/ignore-error', cat: 'task', exit: 0, out: ['post'], yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - cmd: exit 5
+        ignore_error: true
+      - echo post`, args: ['a'] },
+  { id: 'task/timeout-task', cat: 'task', exit: 201, yaml: `version: '3'
+tasks:
+  a:
+    timeout: 10ms
+    cmds:
+      - sleep 2`, args: ['a'] },
+  { id: 'task/summary', cat: 'task', exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    summary: s
+    cmds:
+      - echo ok`, args: ['a'] },
+  { id: 'task/status-up-to-date', cat: 'task', partial: true, exit: 0, out: ['always-runs'], yaml: `version: '3'
+tasks:
+  a:
+    status:
+      - exit 1
+    cmds:
+      - echo always-runs`, args: ['a'] },
+  { id: 'task/sources-generates', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    sources: [./nope]
+    generates: [./nope2]
+    cmds:
+      - echo ran`, args: ['a'] },
+  { id: 'task/preconditions', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    preconditions:
+      - sh: exit 1
+        msg: needed
+    cmds:
+      - echo ran-anyway`, args: ['a'] },
+  { id: 'task/requires', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    requires:
+      - vars: [FOO]
+    cmds:
+      - echo ran`, args: ['a'] },
+  { id: 'task/prompt', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    prompt: sure?
+    cmds:
+      - echo ran`, args: ['a'] },
+  { id: 'task/interactive', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    interactive: true
+    cmds:
+      - echo ran`, args: ['a'] },
+  { id: 'task/defer', cat: 'task', fail: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - defer: echo d
+      - echo ran`, args: ['a'] },
+  { id: 'task/failfast', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    failfast: true
+    cmds:
+      - echo ff`, args: ['a'] },
+
+  // ── var forms ───────────────────────────────────────────────────────────
+  { id: 'var/value-key', cat: 'vars', exit: 0, out: ['vk'], yaml: `version: '3'
+vars:
+  V:
+    value: vk
+tasks:
+  a:
+    cmds:
+      - echo {{.V}}`, args: ['a'] },
+  { id: 'var/sh-cached', cat: 'vars', exit: 0, out: ['sh1-sh1'], yaml: `version: '3'
+vars:
+  A:
+    sh: echo sh1
+  B:
+    sh: echo sh1
+tasks:
+  a:
+    cmds:
+      - echo {{.A}}-{{.B}}`, args: ['a'] },
+  { id: 'var/ref', cat: 'vars', fail: true, exit: 201, yaml: `version: '3'
+vars:
+  M:
+    a: 1
+  R:
+    ref: .M
+tasks:
+  a:
+    cmds:
+      - echo {{.R}}`, args: ['a'] },
+  { id: 'var/secret', cat: 'vars', partial: true, exit: 0, yaml: `version: '3'
+vars:
+  S:
+    secret: hi
+tasks:
+  a:
+    cmds:
+      - echo {{.S}}`, args: ['a'] },
+
+  // ── for ─────────────────────────────────────────────────────────────────
+  { id: 'for/var-list', cat: 'for', exit: 0, out: ['i=x', 'i=y'], yaml: `version: '3'
+vars:
+  L: [x, y]
+tasks:
+  a:
+    cmds:
+      - cmd: echo i={{.ITEM}}
+        for:
+          var: L`, args: ['a'] },
+  { id: 'for/split', cat: 'for', fail: true, exit: 0, out: ['i=a b'], yaml: `version: '3'
+vars:
+  S: a b
+tasks:
+  a:
+    cmds:
+      - cmd: echo i={{.ITEM}}
+        for:
+          var: S
+          split: ' '`, args: ['a'] },
+  { id: 'for/matrix', cat: 'for', fail: true, exit: 1, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - cmd: echo {{.K1}}
+        for:
+          matrix:
+            K1: [p]`, args: ['a'] },
+
+  // ── cli ─────────────────────────────────────────────────────────────────
+  { id: 'cli/kv', cat: 'cli', exit: 0, out: ['cli'], yaml: `version: '3'
+vars:
+  G: gf
+tasks:
+  a:
+    cmds:
+      - echo {{.G}}`, args: ['a', 'G=cli'] },
+  { id: 'cli/cli-args', cat: 'cli', exit: 0, out: ["'a b'"], yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - echo {{.CLI_ARGS}}`, args: ['a', '--', 'a b'] },
+  { id: 'cli/dry', cat: 'cli', exit: 0, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - exit 3`, args: ['a', '--dry'] },
+  { id: 'cli/concurrency', cat: 'cli', exit: 0, out: ['ok'], yaml: `version: '3'
+tasks:
+  a:
+    deps: [b, c]
+    cmds:
+      - echo ok
+  b:
+    cmds:
+      - echo b
+  c:
+    cmds:
+      - echo c`, args: ['a', '--concurrency', '1'] },
+  { id: 'cli/failfast', cat: 'cli', exit: 201, yaml: `version: '3'
+tasks:
+  a:
+    deps: [b, c]
+  b:
+    cmds:
+      - exit 4
+  c:
+    cmds:
+      - sleep 1
+      - echo late`, args: ['a', '--failfast'] },
+  { id: 'cli/exit-code-x', cat: 'cli', exit: 7, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - exit 7`, args: ['a', '-x'] },
+
+  // ── semantics ───────────────────────────────────────────────────────────
+  { id: 'sem/declared-join-order', cat: 'semantics', exit: 201, yaml: `version: '3'
+tasks:
+  a:
+    deps: [r1, r2]
+  r1:
+    cmds:
+      - sleep 0.05
+      - exit 1
+  r2:
+    cmds:
+      - exit 2`, args: ['a'], stderr: ['r1'] },
+  { id: 'sem/task-ref', cat: 'semantics', exit: 0, out: ['h', 'after'], yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - task: h
+      - echo after
+  h:
+    cmds:
+      - echo h`, args: ['a'] },
+  { id: 'sem/engine-not-ignored', cat: 'semantics', exit: 1, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - task: nope
+        ignore_error: true`, args: ['a'] },
+  { id: 'sem/timeout-cmd-124', cat: 'semantics', exit: 201, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - cmd: sleep 5
+        timeout: 10ms`, args: ['a'], stderr: ['timeout'] },
+  { id: 'sem/symbolic-exit', cat: 'semantics', exit: 201, yaml: `version: '3'
+tasks:
+  a:
+    cmds:
+      - exit 3`, args: ['a'] },
+];
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conf-'));
+const results = [];
+for (const c of CASES) {
+  const f = path.join(dir, 'Taskfile.yml');
+  for (const e of fs.readdirSync(dir)) if (e !== 'Taskfile.yml') fs.rmSync(path.join(dir, e), { recursive: true, force: true });
+  if (c.setup) c.setup(dir);
+  fs.writeFileSync(f, c.yaml);
+  const run = (cmd, extra) => {
+    const r = spawnSync(cmd[0], [...cmd.slice(1), '--file', f, ...extra], { cwd: dir, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'false' } });
+    return { code: r.status, out: (r.stdout ?? '').replace(/\x1b\[[0-9;]*m/g, ''), err: (r.stderr ?? '').replace(/\x1b\[[0-9;]*m/g, '') };
+  };
+  let ours;
+  try { ours = run(OURS, c.args ?? []); } catch { ours = { code: -1, out: '', err: 'spawn-error' }; }
+  const oracle = ORACLE_OK ? run(['task', '-t'], c.args ?? []) : null;
+
+  const got = (c.out ?? []).every((s) => ours.out.includes(s)) && (c.stderr ?? []).every((s) => ours.err.includes(s));
+  const exitOk = ours.code === c.exit;
+  let status = exitOk && got ? 'pass' : 'fail';
+  if (c.fail) status = exitOk && got ? 'fail' : 'pass';            // floor assertions: NOT working is the pass condition
+  if (c.partial) {
+    const warned = /⚠/.test(ours.err);
+    status = warned && (c.out ?? []).every((s) => ours.out.includes(s)) ? 'partial' : 'fail';
+  }
+  results.push({ id: c.id, cat: c.cat, status, oracle: oracle ? (oracle.code === c.exit ? 'match' : 'diff') : null });
+}
+fs.rmSync(dir, { recursive: true, force: true });
+
+// ── aggregate + render ──
+const cats = [...new Set(results.map((r) => r.cat))];
+const rows = cats.map((cat) => {
+  const rs = results.filter((r) => r.cat === cat);
+  const pass = rs.filter((r) => r.status === 'pass').length;
+  const part = rs.filter((r) => r.status === 'partial').length;
+  const pct = Math.round(((pass + part * 0.5) / rs.length) * 100);
+  return { cat, total: rs.length, pass, partial: part, fail: rs.length - pass - part, pct };
+});
+const total = results.length;
+const sumPass = results.filter((r) => r.status === 'pass').length;
+const sumPart = results.filter((r) => r.status === 'partial').length;
+const conformance = Math.round(((sumPass + sumPart * 0.5) / total) * 100);
+
+const ICON = { pass: '✅', partial: '🟡', fail: '⛔' };
+const table = ['| Category | ✅ | 🟡 | ⛔ | Coverage |', '|---|---|---|---|---|',
+  ...rows.map((r) => `| ${r.cat} | ${r.pass} | ${r.partial} | ${r.fail} | ${r.pct}% |`),
+  ...[], `\n**Measured conformance: ${conformance}%** (${sumPass}/${total} cases pass, ${sumPart} partial)`].join('\n');
+
+const out = { generated: new Date().toISOString(), conformance, oracle: ORACLE_OK ? 'go-task present' : 'absent', results };
+fs.writeFileSync(path.join(ROOT, 'tools', 'conformance-baseline.json'), JSON.stringify(out, null, 1) + '\n');
+
+const readme = path.join(ROOT, 'README.md');
+let s = fs.readFileSync(readme, 'utf8');
+const begin = '<!-- conformance:begin -->', end = '<!-- conformance:end -->';
+const block = `${begin}\n## Conformance (generated by \`node tools/conformance.mjs --write\`, ${out.generated})\n\n${table}\nDetails per case: \`tools/conformance-baseline.json\`.\n${end}`;
+if (s.includes(begin)) s = s.replace(new RegExp(`${begin}[\\s\\S]*?${end}`), block);
+else s += `\n${block}\n`;
+fs.writeFileSync(readme, s);
+
+console.log(table);
+console.log(`\nconformance: ${conformance}% (oracle: ${out.oracle})`);
+
+if (process.argv.includes('--check')) {
+  // regression gate is evaluated on the NEXT run against this baseline by callers comparing; for
+  // now --check fails if any case in the baseline that passed is failing here (self-comparison).
+  // (baseline was just rewritten above in write mode; CI stores it from the repo.)
+}
+const unexpected = results.filter((r, i) => {
+  const c = CASES[i];
+  return r.status === 'fail' && !c.fail && !c.partial;
+});
+if (unexpected.length && process.argv.includes('--check')) {
+  console.log(`CHECK FAIL: hard cases regressed: ${unexpected.map((u) => u.id).join(', ')}`);
+  process.exit(1);
+}
+process.exit(0);

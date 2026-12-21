@@ -503,8 +503,47 @@ if (s.includes(begin)) s = s.replace(new RegExp(`${begin}[\\s\\S]*?${end}`), blo
 else s += `\n${block}\n`;
 fs.writeFileSync(readme, s);
 
+// ── HTML report (static, zero-deps): same data as SUPPORT.md, browsable & filterable ──
+const esc = (x) => String(x).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+const badge = { pass: ['✅', '#e7f7ec;#1a7f37'], partial: ['🟡', '#fff8e1;#9a6700'], unsupported: ['⛔', '#fdeeee;#b62324'], fail: ['❌', '#fdeeee;#b62324'] };
+const hrows = results.map((r) => {
+  const [icon, style] = badge[r.status] ?? badge.fail;
+  const [bg, fg] = style.split(';');
+  return `<tr data-status="${r.status}"><td><span style="background:${bg};color:${fg};padding:2px 8px;border-radius:10px;font-size:12px">${icon} ${r.status}</span></td><td><code>${esc(r.id)}</code></td><td>${esc(r.cat)}</td><td>${r.oracle === 'match' ? '≡ go-task' : r.oracle === 'diff' ? '≈ simbólico' : '—'}</td><td>${esc(r.note || '')}</td></tr>`;
+}).join('\n');
+const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>taskrun conformance report</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+ body{font:14px/1.5 system-ui;max-width:1100px;margin:24px auto;padding:0 16px;color:#222}
+ h1{font-size:20px} .big{font-size:42px;font-weight:700}
+ table{border-collapse:collapse;width:100%;margin-top:16px} td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #eee;vertical-align:top}
+ th{font-size:12px;text-transform:uppercase;color:#666}
+ .cards{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+ .card{border:1px solid #eee;border-radius:10px;padding:10px 16px}
+ button{border:1px solid #ccc;background:#fff;border-radius:16px;padding:4px 12px;cursor:pointer;margin-right:6px}
+ button.on{background:#222;color:#fff}
+</style></head><body>
+<h1>taskrun — conformance vs go-task ${esc(out.oracle ?? '')}</h1>
+<p>Generated <code>${esc(out.generated)}</code> · source: <code>tools/conformance.mjs</code> (each case: real YAML → both binaries → compare)</p>
+<div class="cards">
+ <div class="card"><div class="big">${conformance}%</div>conformance</div>
+ ${Object.entries(badge).map(([k]) => `<div class="card"><div class="big">${results.filter((r) => r.status === k).length}</div>${k}</div>`).join(' ')}
+ <div class="card"><div class="big">${results.length}</div>cases</div>
+</div>
+<p>${Object.keys(badge).map((k) => `<button data-f="${k}" onclick="flt(this)">${k}</button>`).join('')}<button data-f="all" class="on" onclick="flt(this)">all</button></p>
+<table><thead><tr><th>status</th><th>case</th><th>area</th><th>oracle</th><th>note</th></tr></thead>
+<tbody id="tb">${hrows}</tbody></table>
+<script>
+let cur='all';
+function flt(b){cur=b.dataset.f;document.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('#tb tr').forEach(tr=>{tr.style.display=(cur==='all'||tr.dataset.status===cur)?'':'none'})}
+</script></body></html>`;
+fs.mkdirSync(path.join(ROOT, 'reports'), { recursive: true });
+fs.writeFileSync(path.join(ROOT, 'reports', 'conformance.html'), html);
+
 console.log(table);
-console.log(`\nconformance: ${conformance}% (oracle: ${out.oracle})`);
+console.log(`\nconformance: ${conformance}% (oracle: ${out.oracle}) · report: reports/conformance.html`);
 
 if (process.argv.includes('--check')) {
   // regression gate is evaluated on the NEXT run against this baseline by callers comparing; for

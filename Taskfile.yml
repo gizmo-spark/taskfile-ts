@@ -8,11 +8,13 @@ vars:
 
 tasks:
   default:
-    desc: full check (unit → selfhost → lint → typecheck → e2e)
+    desc: full check (unit → selfhost → typecheck → golden → conformance → e2e)
     cmds:
       - task: unit
       - task: selfhost
       - task: typecheck
+      - task: golden
+      - task: conformance
       - task: e2e
       - 'echo "taskrunner check: ALL GREEN"'
 
@@ -46,6 +48,16 @@ tasks:
     desc: parity vs the real go-task binary (skips politely when absent)
     cmds:
       - node "{{.ROOT}}/tools/golden.mjs"
+
+  conformance:
+    desc: 51-case spec vs the go-task oracle → baseline + reports/conformance.html
+    cmds:
+      - |
+        if command -v task >/dev/null 2>&1; then
+          node "{{.ROOT}}/tools/conformance.mjs" --write
+        else
+          echo "WARN: go-task oracle not installed — conformance skipped (golden still covers CLI parity)"
+        fi
 
   build:
     desc: native AOT binary via bun compile (ADR-016) — Node path unaffected

@@ -20,6 +20,8 @@ jobs:
       - if: matrix.runtime == 'bun'
         uses: oven-sh/setup-bun@v2
       - run: npm ci --no-audit --no-fund
+      - name: typecheck (AOT prerequisite)
+        run: npx tsc --noEmit
       - name: unit (node)
         if: matrix.runtime == 'node'
         run: node --test "test/**/*.test.ts"
@@ -45,3 +47,18 @@ jobs:
           curl -sL https://taskfile.dev/install.sh | sh -s -- -d -b "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: node tools/golden.mjs
+
+  self-host:
+    # the runner runs its own e2e suite — dogfooding gate on every push
+    needs: test
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: bash e2e/run.sh

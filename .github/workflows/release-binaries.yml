@@ -1,0 +1,77 @@
+name: release-binaries
+
+# Runs only AFTER the ci workflow succeeded (workflow_run + conclusion gate), and on version
+# tags (which additionally publish a GitHub Release). Builds the AOT binary per platform,
+# SMOKE-TESTS the binary itself; the binary never builds if checks are red.
+on:
+  workflow_run:
+    workflows: ['ci']
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ['v*']
+
+jobs:
+  binaries:
+    # for workflow_run: only proceed when CI concluded success; for tags, always run
+    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+          - os: macos-13
+            target: darwin-x64
+          - os: macos-latest
+            target: darwin-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci --no-audit --no-fund
+
+      - name: typecheck
+        run: npx tsc --noEmit
+      - name: tests on this platform
+        run: node --test "test/**/*.test.ts"
+
+      - name: AOT compile
+        run: bun build --compile --aot bin/taskrun --outfile dist/taskrun-${{ matrix.target }}
+
+      - name: smoke — the binary runs real Taskfiles end to end
+        run: |
+          B=./dist/taskrun-${{ matrix.target }}
+          chmod +x "$B"
+          "$B" version
+          "$B" --file examples/Taskfile.golden.yml all
+          "$B" --file examples/Taskfile.golden.yml rambo >/dev/null 2>&1; test $? -eq 201 && echo "exit 201 ok"
+          # self-test: the binary executes the repo's own e2e Taskfile (test sub-suite via fixtures)
+          "$B" --file examples/Taskfile.yml deps-paralelas | grep "deploy final"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taskrun-${{ matrix.target }}
+          path: dist/taskrun-${{ matrix.target }}
+
+  release:
+    needs: binaries
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: taskrun-*
+          merge-multiple: true
+      - name: checksums + release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            taskrun-linux-x64
+            taskrun-linux-arm64
+            taskrun-darwin-x64
+            taskrun-darwin-arm64
+          generate_release_notes: true

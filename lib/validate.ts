@@ -120,7 +120,8 @@ function parseTimeout(v: unknown): number | undefined {
   const m = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h)?$/.exec(String(v).trim());
   if (!m) throw new SpecError(`timeout inválido "${String(v)}"`, 'cmd');
   const n = Number(m[1]);
-  return n * ({ ms: 1, s: 1000, m: 60000, h: 3600000, undefined: 1000 } as Record<string, number>)[String(m[2] ?? 's')];
+  const mult = ({ ms: 1, s: 1000, m: 60000, h: 3600000 } as Record<string, number>)[m[2] ?? 's'] ?? 1000;
+  return n * mult;
 }
 
 function normalizeTask(name: string, raw: RawTask | string | undefined, path: string): Task {

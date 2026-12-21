@@ -4,11 +4,12 @@
  * del CLI host en plugins/). No importa nada del ecosistema: resuelve `yaml` desde sus node_modules (única dep).
  */
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import * as motorLib from '../lib/index.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-async function motor() { return import(pathToFileURL(path.join(HERE, '..', 'lib', 'index.ts')).href); }
+function motor() { return Promise.resolve(motorLib); }
 
 async function yamlParse() {
   return (await import('yaml')).parse;   // ÚNICA dependencia declarada del runtime

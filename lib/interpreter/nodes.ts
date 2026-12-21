@@ -96,7 +96,7 @@ export async function buildTaskPlan(name: string, callVars: Record<string, unkno
 
 /** impresión del plan ⚙️ (task explain / web sim): un nodo por línea, con origen 🖥 cuando se conoce */
 export function describePlan(node: Node, depth = 0, out: string[] = []): string[] {
-  const label: Record<Node['kind'], string> = {
+  const label: Record<Node['kind'], () => string> = {
     task: () => `task ${node.kind === 'task' ? node.name : ''} [run:${node.kind === 'task' ? node.runMode : ''}${node.kind === 'task' && node.timeout ? ` timeout:${node.kind === 'task' ? node.timeout : ''}` : ''}]`,
     seq: () => 'seq (cmds secuenciales)',
     parallel: () => 'parallel (deps, SIEMPRE en paralelo)',

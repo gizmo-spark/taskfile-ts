@@ -37,7 +37,7 @@ export function makeSpawn(behaviors: (script: string) => Behavior | undefined): 
 /** mini-interprete de los cmds de los fixtures: echo / sleep / exit */
 export function scriptBehavior(script: string): Behavior | undefined {
   const echo = /^echo\s+(.*)$/.exec(script);
-  if (echo) return { out: echo[1].replace(/^["']|["']$/g, '') + '\n' };
+  if (echo) return { out: (echo[1] ?? '').replace(/^["']|["']$/g, '') + '\n' };
   const sleep = /^sleep\s+([\d.]+)$/.exec(script);
   if (sleep) return { delay: Math.round(Number(sleep[1]) * 1000) };
   const exit = /^exit\s+(\d+)$/.exec(script);

@@ -104,7 +104,7 @@ test('A4 loadFromText: usa el locator AST inyectado cuando está disponible', ()
 
 test('builtin sleep respeta signal: abortar corta la espera sin cumplir los ms', async () => {
   // arrange
-  const sleep = defaultBuiltins().sleep;
+  const sleep = defaultBuiltins().sleep!;
   const ac = new AbortController();
 
   // act

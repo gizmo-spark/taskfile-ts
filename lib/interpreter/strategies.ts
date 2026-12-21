@@ -4,7 +4,8 @@
  * devuelven Cmd del set cerrado; el core aplica leases, dedup, cancelación y tiempos.
  */
 import { renderStepCompiled } from '../compile.ts';
-import type { CompiledStep, StepResult } from '../types.ts';
+import type { StepResult } from '../types.ts';
+import type { CompiledStep } from '../compiled.ts';
 import type { GuardTest, Node } from './nodes.ts';
 import { stepNode } from './nodes.ts';
 

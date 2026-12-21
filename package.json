@@ -18,12 +18,14 @@
     "selfhost": "node tools/selfhost.mjs",
     "golden": "node tools/golden.mjs",
     "traces": "node tools/gen-traces.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:bin": "bun build --compile --aot bin/taskrun --outfile dist/taskrun"
   },
   "dependencies": {
     "yaml": "^2.7.0"
   },
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3"
   }
 }

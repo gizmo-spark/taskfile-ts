@@ -30,6 +30,7 @@ export type FramesOpts = {
   fs?: typeof import('node:fs');
   /** ⚙️ trazas estructuradas del loop (web/sim, futuro hook bus). Sincrónico, sin I/O. */
   trace?: (ev: TraceEvent) => void;
+  hooks?: Record<string, (ev: TraceEvent) => void>;
 };
 
 export type TraceEvent =

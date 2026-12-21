@@ -10,7 +10,7 @@ export type LocateFn = (text: string, path: string) => Locate;
 type Range = [number, number, number];
 type AstKey = { value?: unknown; range?: Range };
 type AstNode = { items?: AstItem[]; range?: Range };
-type AstItem = { key?: AstKey; value?: AstNode };
+type AstItem = { key?: AstKey; value?: AstNode; range?: Range; items?: AstItem[] };
 type AstDoc = { contents?: AstNode };
 
 type Segment = { key: string; index?: number };

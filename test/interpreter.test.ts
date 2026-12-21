@@ -119,8 +119,8 @@ test('A3 hooks: observacionales — reciben todo, no pueden romper ni alterar', 
   const r = await run({
     taskfile: tf({ a: { cmds: ['echo uno', 'echo dos'] } }), tokens: ['a'], sink, spawn,
     hooks: {
-      spawn: (e: { label?: string }) => { vistos.push(`spawn:${e.label ?? ''}`); throw new Error('hook roto'); },
-      finish: (e: { status?: string }) => { vistos.push(`finish:${e.status ?? ''}`); },
+      spawn: (e) => { vistos.push(`spawn:${(e as { label?: string }).label ?? ''}`); throw new Error('hook roto'); },
+      finish: (e) => { vistos.push(`finish:${(e as { status?: string }).status ?? ''}`); },
     },
   });
   assert.equal(r.exitCode, 0, 'un handler que lanza NO puede tumbar la corrida');

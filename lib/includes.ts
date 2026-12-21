@@ -37,7 +37,7 @@ function rewriteRefs(task: RawObj, ns: string): void {
 
 export function expandIncludes(raw: RawObj, opts: IncludeOpts, baseDir: string): RawObj {
   const seen = opts.seen ?? new Set<string>();
-  const out: RawObj = { ...raw, tasks: { ...((raw.tasks as RawObj | undefined) ?? {}) } };
+  const out = { ...raw, tasks: { ...((raw.tasks as RawObj | undefined) ?? {}) } } as RawObj & { tasks: RawObj };
   delete out.includes;   // ya expandido: el merged no debe traer la clave
   const includes = raw.includes as Record<string, unknown> | undefined;
   if (!includes || typeof includes !== 'object') return out;

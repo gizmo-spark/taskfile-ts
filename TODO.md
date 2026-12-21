@@ -63,6 +63,38 @@ plugins (el refactor es interno; `plugins:` declarable queda detrás del segundo
 - ignore_error a nivel include; secret + LogCmd; wildcards ns:* (o declarar no-portado); failfast por-task
 - `--strict-vars`, `onError: warn` como dialecto declarado; e2e v2/terraformer según §K
 
+## Watch: go-task está moviéndose (verificado 2026-12-21)
+
+- **"Taskfile next" no es un producto**: es el canal de docs de **v4** (`website/src/next`) —
+  la página pública muestra la doc de lo que viene. V4 roadmap (issue #3055, en consideración):
+  * vanity domain; **scoped variables**; **deprecar `preconditions` a favor de `if` con modo halt**;
+  **separar `env` de `vars` de una vez** (admiten la confusión que nostros portamos fiel);
+  **renombrar `ignore_error` → `continue-on-error`**.
+  → Impacto nuestro: cuando salga v4, `validate` debe gatear `version: '4'` con error claro ANTES
+    de prometer compat; y varias decisiones del dialecto nuestro (strict-vars, onError warn)
+    quedan de repente *más* alineadas con el futuro del estándar que con su pasado.
+- **v3.55 (dic 2026) trae coreutils POSIX propios embebidos** (blog "an-update-on-the-coreutils") —
+  convergencia TOTAL con nuestra tesis `builtin:` (ADR-004/012): el upstream terminó inventando lo
+  mismo que nuestro driver de primitivas JS. Anotar nombres/semántica cuando definamos
+  assert/http/wait-for; Ojo: el clone de referencia local es 3.54, re-bajar para comparar.
+- v3.55 también arregló "reportar TODAS las deps falladas en orden de declaración" — nuestro
+  golden lo verifica contra 3.54... si el runner CI instala latest, el caso ya calza igual.
+
+## IDEAS robadas de los workflows de go-task (curiosidad productiva)
+
+- [ ] `actions.lock` + job verify (supply chain: pinnear cada acción por SHA y validarla) — candidate
+      cuando el repo tenga usuarios reales
+- [ ] `release-nightly` cron: tag nightly con binarios para testers (barato: mismo job binaries,
+      crono diario + prerelease)
+- [ ] job que testea los shell completions (nosotros ni tenemos completions — feature CLI futura)
+- [ ] `lint-jsonschema`: validar datos contra su schema en CI — aplica directo a nuestras recetas
+      de lint y a fixtures de ejemplos/
+
+## CI como Taskfile (la apuesta de portabilidad)
+
+- [ ] que cada step del workflow sea `taskrun --file Taskfile.yml ci-*` → la misma definición de CI
+      corre local, en Actions y en cualquier runner futuro (ver decisión en ADR-020 propuesto)
+
 ## Notas de sesión
 
 - puente vigente mientras llega el e2e-plugin: invocar el runner e2e legado como step shell

@@ -15,6 +15,7 @@ export type CompileCtx = {
   shCache: Map<string, Promise<string>>; // cache PER STRING, holds the in-flight promise (B5)
   dry?: boolean;                          // --dry: fast path, does NOT run sh: (B4)
   strictVars: boolean;
+  secretNames?: Set<string>;          // var names marked secret: → masked in LogCmd
   rootDir: string;
   specialsBase: Record<string, VarValue>;
 };
@@ -53,6 +54,14 @@ async function resolveVars(layered: Record<string, RawVar>, dir: string, ctx: Co
         ctx.shCache.set(script, pending);
       }
       out[name] = await pending;
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'secret' in raw) {
+      out[name] = String((raw as { secret: string }).secret);
+      ctx.secretNames?.add(name);
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'ref' in raw) {
+      const pathRef = String((raw as { ref: string }).ref).replace(/^\./, '');
+      let cur: unknown = out;
+      for (const k of pathRef.split('.')) cur = (cur as Record<string, unknown> | undefined)?.[k];
+      out[name] = cur as VarValue;
     } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'value' in raw) {
       out[name] = (raw as { value: VarValue }).value;
     } else if (typeof raw === 'string') {

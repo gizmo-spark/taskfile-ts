@@ -33,6 +33,6 @@ test('schema: TASK-level ignore_error muzzles its cmds (but not engine)', async 
 test('schema: task-level watch/failfast/label known → warn; run: still validated', () => {
   const tf = validate({ version: '3', tasks: { a: { watch: 'x', failfast: true, label: 'l', cmds: ['echo ok'] } } });
   const w = takeWarnings().join(' ');
-  assert.match(w, /watch/); assert.match(w, /failfast/); assert.match(w, /label/);
+  assert.match(w, /watch/); assert.match(w, /label/);
   assert.ok(tf.tasks.a!.cmds);
 });

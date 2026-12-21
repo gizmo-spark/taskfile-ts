@@ -10,9 +10,9 @@ import type { Dep, RawCmd, RawDep, RawTask, RunMode, Step, Task, Taskfile, VarVa
 // Sources: research/taskfile-schema.json (taskfile.dev/schema.json) + behavior verified in go-task-src.
 const TASKFILE_KEYS = new Set(['version', 'vars', 'env', 'run', 'tasks', 'includes', 'dotenv', 'default', 'silent', 'shell']);
 const TASKFILE_UNPORTED = new Set(['output', 'method', 'use_gitignore', 'set', 'shopt', 'interval', 'defer', 'profile']);
-const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout']);
+const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout', 'preconditions', 'requires', 'failfast']);
 // known from the schema but not yet ported: they are WARNED and ignored (the rest of the task runs)
-const TASK_UNPORTED = new Set(['interactive', 'status', 'sources', 'generates', 'preconditions', 'requires', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch', 'failfast']);
+const TASK_UNPORTED = new Set(['interactive', 'status', 'sources', 'generates', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch']);
 const CMD_UNPORTED = new Set(['status', 'sources', 'generates', 'prompt', 'defer', 'set', 'shopt']);
 const CMD_KEYS = new Set(['cmd', 'task', 'builtin', 'args', 'vars', 'dir', 'env', 'silent', 'ignore_error', 'platforms', 'timeout', 'echo', 'for', 'if']);
 
@@ -38,7 +38,7 @@ function normalizeVar(name: string, raw: unknown, path: string): { value: unknow
     const keys = Object.keys(raw as object);
     if (keys.includes('secret')) warnings.push(`var "${name}": secret: not ported yet (phase 2) — treated as literal`);
     const isRef = keys.includes('ref');
-    if (isRef) throw new SpecError('ref: no support in phase 1 (declare it and we will port it)', `${path}.${name}`);
+    if (isRef) return { value: raw as { ref: string } };
     const isSh = keys.includes('sh');
     const isValue = keys.includes('value');
     if (isSh && isValue) throw new SpecError('the var cannot have sh: and value at the same time', `${path}.${name}`);
@@ -169,6 +169,9 @@ function normalizeTask(name: string, raw: RawTask | string | undefined, path: st
     platforms: map.platforms as string[] | undefined,
     if: map.if as string | undefined,
     aliases: map.aliases as string[] | undefined,
+    preconditions: (map.preconditions as (string | { sh: string; msg?: string })[] | undefined)?.map((pc) => (typeof pc === 'string' ? { sh: pc } : pc)),
+    requires: map.requires as { vars?: string[]; optional?: boolean }[] | undefined,
+    failfast: map.failfast as boolean | undefined,
   };
 }
 

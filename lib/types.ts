@@ -53,6 +53,9 @@ export type Task = {
   aliases?: string[];                // → alias-tasks that delegate (normalizes include aliases)
   ignoreError?: boolean;             // task level (official schema): applies to all its cmds
   timeout?: number;                  // ms — deadline of the FRAME (A2), not of the individual effect
+  preconditions?: { sh: string; msg?: string }[]; // failing sh = ERROR with msg (vs if: which skips)
+  requires?: { vars?: string[]; optional?: boolean }[];
+  failfast?: boolean;                // per-task: cancel siblings of this task's deps
 };
 
 export type RawTask = Omit<Task, 'deps' | 'cmds'> & { deps?: RawDep[]; cmds?: StepSugar[] };

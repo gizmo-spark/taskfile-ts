@@ -217,27 +217,65 @@ const taskStrategy = {
   deps(f: Frame): Cmd[] {
     if (f.node.kind !== 'task') return [];
     f.state.phase = 'deps';
-    if (!f.node.deps.length) return this.body(f);
+    if (!f.node.deps.length) return this.pre(f);
     return [{ op: 'schedule', nodes: [{ kind: 'parallel', items: f.node.deps }] }];
+  },
+  pre(f: Frame): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    const node = f.node;
+    // requires: presence of declared vars (values already resolved in compile)
+    for (const req of node.requires ?? []) {
+      for (const v of req.vars ?? []) {
+        if (node.needsVar?.(v) === false) {
+          return [{ op: 'finish', result: { status: 'failed', kind: 'engine', exitCode: 1, message: `requires: missing required variable "${v}"` } }];
+        }
+      }
+    }
+    const pre = node.preconditions ?? [];
+    if (!pre.length) return this.body(f);
+    f.state.phase = 'pre';
+    f.state.preIdx = 0;
+    return [{ op: 'probe', test: { type: 'shellProbe', script: pre[0]?.sh ?? 'true', dir: '.' } }];
   },
   body(f: Frame): Cmd[] {
     if (f.node.kind !== 'task') return [];
     f.state.phase = 'body';
     return [{ op: 'schedule', nodes: [f.node.body] }];
   },
-  event(f: Frame, ev: Ev, _svc: Svc): Cmd[] {
+  /** defer: LIFO, errors ignored, result of the task is whatever body/deps produced */
+  goDeferred(f: Frame, final: NodeResult): Cmd[] {
+    if (f.node.kind !== 'task') return [{ op: 'finish', result: final }];
+    f.state.final = final;
+    const q = [...f.node.deferred].reverse();
+    f.state.deferredQueue = q;
+    if (!q.length) return [{ op: 'finish', result: final }];
+    f.state.phase = 'deferred';
+    return [{ op: 'schedule', nodes: [q[0] as Node] }];
+  },
+  event(f: Frame, ev: Ev, svc: Svc): Cmd[] {
     if (f.node.kind !== 'task') return [];
     if (ev.type === 'probeDone') {
-      return ev.code === 0 ? this.deps(f) : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
+      if (f.state.phase === 'pre') {
+        const pre = f.node.preconditions ?? [];
+        const idx = Number(f.state.preIdx ?? 0);
+        if (ev.code !== 0) return [{ op: 'finish', result: { status: 'failed', kind: 'engine', exitCode: 1, message: pre[idx]?.msg ?? `precondition failed: ${pre[idx]?.sh ?? ''}` } }];
+        f.state.preIdx = idx + 1;
+        if ((f.state.preIdx as number) < pre.length) return [{ op: 'probe', test: { type: 'shellProbe', script: pre[f.state.preIdx as number]?.sh ?? 'true', dir: '.' } }];
+        return this.body(f);
+      }
+      return this.deps(f);   // root guard if
     }
     if (ev.type !== 'childDone') return [];
-    if (f.state.phase === 'deps') {
-      if (ev.result.status === 'failed') {
-        return [{ op: 'finish', result: { ...ev.result, message: ev.result.message ?? 'deps failed' } }];
-      }
-      return this.body(f);
-    }
-    return [{ op: 'finish', result: ev.result }];
+    const handlers: Record<string, () => Cmd[]> = {
+      deps: () => ev.result.status === 'failed' ? this.goDeferred(f, ev.result) : this.pre(f),
+      body: () => this.goDeferred(f, ev.result),
+      deferred: () => {
+        const q = (f.state.deferredQueue ?? []) as Node[];
+        q.shift();
+        return q.length ? [{ op: 'schedule', nodes: [q[0] as Node] }] : [{ op: 'finish', result: (f.state.final ?? ev.result) as NodeResult }];
+      },
+    };
+    return (handlers[String(f.state.phase)] ?? (() => [{ op: 'finish', result: ev.result } as Cmd]))();
   },
 };
 

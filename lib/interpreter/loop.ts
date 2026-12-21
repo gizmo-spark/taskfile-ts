@@ -6,6 +6,7 @@
  *   dry without effects (B4) · dedup per run: with owner · report per invocation (B6).
  */
 import { buildTaskPlan } from './nodes.ts';
+import { defaultSpawn } from '../drivers.ts';
 import type { Node } from './nodes.ts';
 import { STRATEGIES, nodeLabel, type Cmd, type Ev, type Frame, type NodeResult, type Svc } from './strategies.ts';
 import type { CompileCtx } from '../compile.ts';
@@ -91,7 +92,7 @@ class Engine {
     this.sem = new Semaphore(opts.concurrency ?? 0);
     this.ctx = {
       taskfile: opts.taskfile, platform: opts.platform, spawn: opts.spawn,
-      shCache: new Map(), dry: opts.dry, strictVars: Boolean(opts.strictVars),
+      shCache: new Map(), dry: opts.dry, strictVars: Boolean(opts.strictVars), secretNames: new Set(),
       rootDir: opts.rootDir, specialsBase: opts.specialsBase,
     };
   }
@@ -308,10 +309,11 @@ class Engine {
   }
 
   private async probe(f: Frame, c: Extract<Cmd, { op: 'probe' }>): Promise<void> {
-    if (!this.opts.spawn || c.test.type === 'platforms') return this.event(f, { type: 'probeDone', code: 0 });
+    if (c.test.type === 'platforms') return this.event(f, { type: 'probeDone', code: 0 });
     await this.sem.acquire();
     try {
-      const child = this.opts.spawn(process.env['TASKRUNNER_SHELL'] ?? 'bash', ['-e', '-c', c.test.script], { cwd: c.test.dir });
+      const sp = this.opts.spawn ?? defaultSpawn;
+      const child = sp(process.env['TASKRUNNER_SHELL'] ?? 'bash', ['-e', '-c', c.test.script], { cwd: c.test.dir });
       const res = await child.done;
       this.event(f, { type: 'probeDone', code: res.error ? 1 : (res.code ?? 1) });
     } finally { this.sem.release(); }
@@ -335,7 +337,9 @@ class Engine {
     this.frames.delete(f.id);
     this.waitEdges.delete(f.id);
     for (const set of this.waitEdges.values()) set.delete(f.id);
-    if (c.result.status === 'failed' && this.opts.failfast && !this.aborted) {
+    const tfNode = f.node.kind === 'task' ? f.node : this.nearestTask(f)?.node;
+    const wantFF = this.opts.failfast || (tfNode && tfNode.kind === 'task' ? tfNode.failfast === true : false);
+    if (c.result.status === 'failed' && wantFF && !this.aborted) {
       // A1: the first definitive failure aborts — kills ALL in-flight effects (killedByAbort marks them)
       this.aborted = true;
       for (const kill of this.running.values()) kill();

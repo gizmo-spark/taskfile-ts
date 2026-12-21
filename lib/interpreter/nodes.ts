@@ -16,7 +16,10 @@ export type GuardTest =
   | { type: 'shellProbe'; script: string; dir: string };
 
 export type Node =
-  | { kind: 'task'; name: string; runMode: RunMode; hashKey: string; deps: Node[]; body: Node; silent?: boolean; guard?: GuardTest; timeout?: number }
+  | { kind: 'task'; name: string; runMode: RunMode; hashKey: string; deps: Node[]; body: Node;
+      deferred: Node[]; silent?: boolean; guard?: GuardTest; timeout?: number; failfast?: boolean;
+      preconditions?: { sh: string; msg?: string }[]; requires?: { vars?: string[] }[];
+      needsVar?: (name: string) => boolean }
   | { kind: 'seq'; items: Node[] }
   | { kind: 'parallel'; items: Node[] }
   | { kind: 'expand'; sourceVar: string; raw: CompiledStep; scope: Record<string, VarValue>; baseDir: string; ctx: CompileCtx; where: string; envChain?: Record<string, string>; fallbackIgnore?: boolean; guard?: GuardTest }
@@ -46,7 +49,14 @@ function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: Co
   if (rawStep.for?.var) {
     return { kind: 'expand', sourceVar: rawStep.for.var, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
   }
-  return stepNode(renderStepCompiled(rawStep, scope, ctx, baseDir, where), where, baseDir, envChain, fallbackIgnore);
+  const rendered = renderStepCompiled(rawStep, scope, ctx, baseDir, where);
+  if (ctx.secretNames?.size && rendered.echo) {
+    for (const sn of ctx.secretNames) {
+      const val = scope[sn];
+      if (typeof val === 'string' && val.length) rendered.echo = rendered.echo.replaceAll(val, '*****');
+    }
+  }
+  return stepNode(rendered, where, baseDir, envChain, fallbackIgnore);
 }
 
 function hashPlan(name: string, deps: Node[], steps: CompiledStep[]): string {
@@ -73,15 +83,24 @@ export async function buildTaskPlan(name: string, callVars: Record<string, unkno
 
   const cmds = task.cmds ?? [];
   const envChain = { ...(ctx.taskfile.env ?? {}), ...(task.env ?? {}) } as Record<string, string>;
-  const items: Node[] = cmds.map((s, i) => cmdNode(s, scope, ctx, baseDir, `tasks.${name}.cmds[${i}]`, envChain, task.ignoreError));
+  const all: Node[] = cmds.map((s, i) => cmdNode(s, scope, ctx, baseDir, `tasks.${name}.cmds[${i}]`, envChain, task.ignoreError));
+  const isDeferred = (nd: Node): boolean => nd.kind === 'effect' && Boolean((nd as { step?: { _deferred?: boolean } }).step?._deferred);
+  const deferred = all.filter(isDeferred);
+  const items = all.filter((nd) => !isDeferred(nd));
   const body: Node = { kind: 'seq', items };
 
   const guard: GuardTest | undefined = task.platforms?.length
     ? { type: 'platforms', accepts: task.platforms }
     : scope && task.if ? { type: 'shellProbe', script: render(task.if, scope, { strict: ctx.strictVars, where: `tasks.${name}.if` }), dir: baseDir } : undefined;
 
+  const maskedPre = task.preconditions?.map((pc) => ({ sh: render(pc.sh, scope, { strict: ctx.strictVars, where: `tasks.${name}.preconditions` }), msg: pc.msg }));
   const node: Node = {
     kind: 'task',
+    deferred,
+    failfast: task.failfast,
+    needsVar: (vn: string) => scope[vn] !== undefined && scope[vn] !== '',
+    preconditions: maskedPre,
+    requires: task.requires,
     name,
     runMode: task.run ?? ctx.taskfile.run ?? 'always',
     hashKey: hashPlan(name, deps, cmds),

@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-21T17:38:30.323Z",
- "conformance": 81,
+ "generated": "2026-12-21T18:43:59.553Z",
+ "conformance": 87,
  "oracle": "go-task present",
  "results": [
   {
@@ -181,14 +181,14 @@
   {
    "id": "task/preconditions",
    "cat": "task",
-   "status": "partial",
-   "note": "accepted+ignored; error-with-msg flavor of if: = phase 2",
-   "oracle": "diff"
+   "status": "pass",
+   "note": "failing sh aborts with its msg (phase 2 of the matrix: done)",
+   "oracle": "match"
   },
   {
    "id": "task/requires",
    "cat": "task",
-   "status": "partial",
+   "status": "pass",
    "note": "accepted+ignored; needed by recipes format (phase 3)",
    "oracle": "diff"
   },
@@ -216,7 +216,7 @@
   {
    "id": "task/failfast",
    "cat": "task",
-   "status": "partial",
+   "status": "pass",
    "note": "accepted+ignored; global --failfast works, per-task flag pending",
    "oracle": "match"
   },
@@ -237,14 +237,14 @@
   {
    "id": "var/ref",
    "cat": "vars",
-   "status": "unsupported",
-   "note": "rejected with clear message (objects via ref = phase 2)",
+   "status": "pass",
+   "note": "ref resolves to the referenced structure (dot-paths render)",
    "oracle": "diff"
   },
   {
    "id": "var/secret",
    "cat": "vars",
-   "status": "partial",
+   "status": "pass",
    "note": "accepted+ignored; LogCmd masking = phase 2",
    "oracle": "diff"
   },

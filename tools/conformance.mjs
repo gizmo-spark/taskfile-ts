@@ -192,21 +192,21 @@ tasks:
     generates: [./nope2]
     cmds:
       - echo ran`, args: ['a'] },
-  { id: 'task/preconditions', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+  { id: 'task/preconditions', cat: 'task', exit: 201, yaml: `version: '3'
 tasks:
   a:
     preconditions:
       - sh: exit 1
         msg: needed
     cmds:
-      - echo ran-anyway`, args: ['a'] },
-  { id: 'task/requires', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+      - echo ran-anyway`, args: ['a'], stderr: ['needed'] },
+  { id: 'task/requires', cat: 'task', exit: 201, yaml: `version: '3'
 tasks:
   a:
     requires:
       - vars: [FOO]
     cmds:
-      - echo ran`, args: ['a'] },
+      - echo ran`, args: ['a'], stderr: ['FOO'] },
   { id: 'task/prompt', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
 tasks:
   a:
@@ -225,12 +225,18 @@ tasks:
     cmds:
       - defer: echo d
       - echo ran`, args: ['a'] },
-  { id: 'task/failfast', cat: 'task', partial: true, exit: 0, yaml: `version: '3'
+  { id: 'task/failfast', cat: 'task', exit: 201, yaml: `version: '3'
 tasks:
   a:
     failfast: true
+    deps: [b, c]
+  b:
     cmds:
-      - echo ff`, args: ['a'] },
+      - exit 4
+  c:
+    cmds:
+      - sleep 1
+      - echo late`, args: ['a'] },
 
   // ── var forms ───────────────────────────────────────────────────────────
   { id: 'var/value-key', cat: 'vars', exit: 0, out: ['vk'], yaml: `version: '3'
@@ -251,17 +257,17 @@ tasks:
   a:
     cmds:
       - echo {{.A}}-{{.B}}`, args: ['a'] },
-  { id: 'var/ref', cat: 'vars', fail: true, exit: 1, yaml: `version: '3'
+  { id: 'var/ref', cat: 'vars', exit: 0, out: ['7'], yaml: `version: '3'
 vars:
   M:
-    a: 1
+    a: 7
   R:
     ref: .M
 tasks:
   a:
     cmds:
-      - echo {{.R}}`, args: ['a'] },
-  { id: 'var/secret', cat: 'vars', partial: true, exit: 0, yaml: `version: '3'
+      - echo {{.R.a}}`, args: ['a'] },
+  { id: 'var/secret', cat: 'vars', exit: 0, out: ['hi'], stderr: ['*****'], yaml: `version: '3'
 vars:
   S:
     secret: hi
@@ -397,14 +403,14 @@ const NOTES = {
   'task/run-once': 'once=por nombre (ignora vars) like Task; when_changed = plan-hash lite',
   'task/status-up-to-date': 'accepted+ignored; .task/ checksum engine = phase 2 (terraformer key)',
   'task/sources-generates': 'accepted+ignored; same phase-2 fingerprint work',
-  'task/preconditions': 'accepted+ignored; error-with-msg flavor of if: = phase 2',
+  'task/preconditions': 'failing sh aborts with its msg (phase 2 of the matrix: done)',
   'task/requires': 'accepted+ignored; needed by recipes format (phase 3)',
   'task/prompt': 'accepted+ignored; interactive prompts not ported (needs TTY UI)',
   'task/interactive': 'accepted+ignored (pairs with prompt)',
   'task/failfast': 'accepted+ignored; global --failfast works, per-task flag pending',
   'task/defer': 'rejected as unknown key inside cmd (defer semantics = phase 2: fresh ctx + EXIT_CODE)',
   'var/value-key': 'works',
-  'var/ref': 'rejected with clear message (objects via ref = phase 2)',
+  'var/ref': 'ref resolves to the referenced structure (dot-paths render)',
   'var/secret': 'accepted+ignored; LogCmd masking = phase 2',
   'for/split': 'string vars treated as single ITEM; split=/as: = phase 2',
   'for/matrix': 'cartesian matrices not ported (phase 2)',

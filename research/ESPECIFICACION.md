@@ -402,3 +402,5 @@ part of the new core, not as a patch to the old one.
 New rules in `lint/rules/taskrunner.yaml` so that "no ifs/switches" is machine-checkable:
 - `text_forbidden`: `switch\s*\(` and `\.kind\s*===` in `lib/interpreter/*.ts` (exceptions listed with a comment).
 - `required_paths`: `lib/interpreter/{nodes,strategies,loop}.ts`
+
+> **Nota (2026-12-21):** el mini-motor `lib/lint.ts` fue eliminado del repo; las recetas `lint/` las ejecuta `recipe-lint` (github.com/gizmo-spark/linter) como dev-dependency. Ver ADR-021.

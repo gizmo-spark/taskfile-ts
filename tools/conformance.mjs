@@ -541,6 +541,8 @@ function flt(b){cur=b.dataset.f;document.querySelectorAll('button').forEach(x=>x
 </script></body></html>`;
 fs.mkdirSync(path.join(ROOT, 'reports'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'reports', 'conformance.html'), html);
+fs.writeFileSync(path.join(ROOT, 'reports', 'index.html'),
+  `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=conformance.html"><title>taskrun conformance</title><a href="conformance.html">conformance report</a>`);
 
 console.log(table);
 console.log(`\nconformance: ${conformance}% (oracle: ${out.oracle}) · report: reports/conformance.html`);

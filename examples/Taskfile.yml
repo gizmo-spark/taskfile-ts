@@ -1,0 +1,77 @@
+version: '3'
+
+vars:
+  WHO: mundo
+  SERVICES: [auth, billing, gateway]
+
+env:
+  DEMO_FLAG: on
+
+tasks:
+  default:
+    desc: Saludo (muestra vars + builtin echo)
+    cmds:
+      - 'echo "hola {{.WHO}} (demo {{.DEMO_ENV_FALLBACK}})"'
+      - builtin: echo
+        args: { message: "desde builtin sin shell: {{.WHO}}" }
+
+  deps-paralelas:
+    desc: Dos deps que duermen 200ms; en paralelo tarda ~200ms no 400ms
+    deps: [ramo-a, ramo-b]
+    cmds:
+      - 'echo "deploy final"'
+
+  ramo-a:
+    cmds:
+      - sleep 0.2
+      - 'echo "a listo"'
+
+  ramo-b:
+    cmds:
+      - sleep 0.2
+      - 'echo "b listo"'
+
+  for:
+    desc: for sobre una var lista (ITEM en compile)
+    cmds:
+      - cmd: echo "servicio={{.ITEM}}"
+        for: { var: SERVICES }
+
+  sh-var:
+    desc: "vars dinámicas con sh: (cache por cadena) + CLI_ARGS"
+    vars:
+      ESTAR: { sh: 'echo "( sh: cacheado )"' }
+    cmds:
+      - 'echo "var sh: {{.ESTAR}}{{.ESTAR}}"'   # mismo sh: → un solo spawn
+      - 'echo "cli args: {{.CLI_ARGS}}"'
+
+  fail:
+    desc: una dep falla y la otra termina igual (semántica default de Task)
+    deps: [hermano-lento, hermano-roto]
+    cmds:
+      - 'echo "esto no corre"'
+
+  hermano-lento:
+    cmds:
+      - sleep 0.1
+      - 'echo "hermano terminó tranqui"'
+
+  hermano-roto:
+    cmds:
+      - exit 3
+
+  ignore:
+    desc: ignore_error solo amordaza errores de COMANDO
+    cmds:
+      - cmd: exit 7
+        ignore_error: true
+      - 'echo "sigo aunque haya fallado el anterior"'
+
+  write:
+    desc: builtin write (sin shell) — escribe en /tmp
+    cmds:
+      - builtin: write
+        args:
+          path: /tmp/taskrunner-poc/out.txt
+          content: "hola {{.WHO}}"
+      - cat /tmp/taskrunner-poc/out.txt

@@ -1,0 +1,254 @@
+/**
+ * Visitor de estrategias (§L.2): una por kind de nodo, despachadas por LOOKUP desde loop.ts
+ * (lint lo vigila: prohibido switch/`kind ===` en el intérprete). Las estrategias NO ejecutan:
+ * devuelven Cmd del set cerrado; el core aplica leases, dedup, cancelación y tiempos.
+ */
+import { renderStepCompiled } from '../compile.ts';
+import type { CompiledStep, StepResult } from '../types.ts';
+import type { GuardTest, Node } from './nodes.ts';
+import { stepNode } from './nodes.ts';
+
+export type NodeStatus = 'done' | 'failed' | 'skipped' | 'aborted';
+
+export type NodeResult = {
+  status: NodeStatus;
+  kind?: 'exit' | 'timeout' | 'engine' | 'abort';   // B3: viaja intacto hoja→raíz
+  exitCode: number;
+  message?: string;
+};
+
+export type Frame = {
+  id: number;
+  node: Node;
+  parent?: Frame;
+  taskName: string;          // prefijo de output (heredado del ancestro 'task')
+  state: Record<string, unknown>;
+  childIds: number[];        // subárbol vivo, para deadline/failfast (kill en cascada)
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+export type Ev =
+  | { type: 'childDone'; child: Frame; result: NodeResult }
+  | { type: 'effectDone'; result: StepResult }
+  | { type: 'probeDone'; code: number }
+  | { type: 'joinDone'; result: NodeResult };
+
+export type Cmd =
+  | { op: 'schedule'; nodes: Node[] }
+  | { op: 'spawn'; step: CompiledStep; dir: string; envChain?: Record<string, string> }
+  | { op: 'probe'; test: GuardTest }
+  | { op: 'join'; target: string; vars: Record<string, unknown>; timeout?: number }
+  | { op: 'echo'; text: string; force?: boolean }
+  | { op: 'finish'; result: NodeResult };
+
+export type Svc = { dry: boolean; platform: string; failfast: boolean };
+
+const done = (): NodeResult => ({ status: 'done', exitCode: 0 });
+const failed = (kind: NodeResult['kind'], exitCode: number, message: string): NodeResult => ({ status: 'failed', kind, exitCode, message });
+
+export function nodeLabel(node: Node): string {
+  const labels: Record<Node['kind'], () => string> = {
+    task: () => node.kind === 'task' ? node.name : '',
+    seq: () => 'seq',
+    parallel: () => 'parallel',
+    expand: () => 'for',
+    guard: () => nodeLabel((node as Extract<Node, { kind: 'guard' }>).body),
+    call: () => node.kind === 'call' ? `task: ${node.target}` : '',
+    effect: () => node.kind === 'effect' ? (node.step.echo ?? String((node.step.args as { cmd?: string }).cmd ?? node.step.driver)) : '',
+  };
+  return labels[node.kind]();
+}
+
+/** ---------------- seq: cmds secuenciales, corto ante fallo definitivo ---------------- */
+const seqStrategy = {
+  start(f: Frame, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'seq') return [];
+    f.state.i = 0;
+    const first = f.node.items[0];
+    if (!first) return [{ op: 'finish', result: done() }];
+    return [{ op: 'schedule', nodes: [first] }];
+  },
+  event(f: Frame, ev: Ev, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'seq' || ev.type !== 'childDone') return [];
+    const i = Number(f.state.i ?? 0);
+    const childLabel = nodeLabel(ev.child.node);
+    if (ev.result.status === 'failed') {
+      return [{ op: 'finish', result: { ...ev.result, message: `cmds[${i}] (${childLabel}): ${ev.result.message ?? 'fallo'}` } }];
+    }
+    f.state.i = i + 1;
+    const next = f.node.items[i + 1];
+    return next ? [{ op: 'schedule', nodes: [next] }] : [{ op: 'finish', result: done() }];
+  },
+};
+
+/** ------------- parallel: todos en vuelo; join en orden de DECLARACIÓN (no llegada) ------------- */
+const parallelStrategy = {
+  start(f: Frame, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'parallel') return [];
+    const items = f.node.items;
+    f.state.expect = items.length;
+    f.state.results = new Map<number, NodeResult>();
+    if (!items.length) return [{ op: 'finish', result: done() }];
+    return [{ op: 'schedule', nodes: items }];
+  },
+  event(f: Frame, ev: Ev, svc: Svc): Cmd[] {
+    if (f.node.kind !== 'parallel' || ev.type !== 'childDone') return [];
+    if (f.node.items.indexOf(ev.child.node) === -1) return [];
+    (f.state.results as Map<number, NodeResult>).set(f.node.items.indexOf(ev.child.node), ev.result);
+    f.state.expect = Number(f.state.expect ?? 1) - 1;
+    if (Number(f.state.expect) > 0) return [];
+    const results = f.state.results as Map<number, NodeResult>;
+    const failures = [...results.entries()].filter(([, r]) => r.status === 'failed').sort((a, b) => a[0] - b[0]);
+    if (!failures.length) return [{ op: 'finish', result: done() }];
+    // failfast: las causas reales ganan; los abortos secundarios (B A1) no desplazan el diagnóstico
+    const rep = svc.failfast ? failures.filter(([, r]) => r.message !== 'cancelado (failfast)') : failures;
+    const chosen = rep.length ? rep : failures;
+    // el nombre se resuelve por el índice ORIGINAL del ítem (no por la posición entre fallos)
+    const msgs = chosen.map(([idx, r]) => {
+      const item = f.node.kind === 'parallel' ? f.node.items[idx] : undefined;
+      const name = item && item.kind === 'call' ? item.target : nodeLabel(item ?? { kind: 'seq', items: [] } as Node);
+      return `${name}: ${r.message ?? 'fallo'}`;
+    });
+    return [{ op: 'finish', result: failed('engine', 1, `deps fallaron (${chosen.length}): ${msgs.join(' | ')}`) }];
+  },
+};
+
+/** ---------------- guard: platforms/if → skip silencioso (= success) ---------------- */
+const guardStrategy = {
+  start(f: Frame, svc: Svc): Cmd[] {
+    if (f.node.kind !== 'guard') return [];
+    const t = f.node.test;
+    if (t.type === 'platforms') {
+      return t.accepts.includes(svc.platform) ? [{ op: 'schedule', nodes: [f.node.body] }] : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
+    }
+    if (svc.dry) return [{ op: 'schedule', nodes: [f.node.body] }];   // dry: no spawnea probes (B4)
+    return [{ op: 'probe', test: t }];
+  },
+  event(f: Frame, ev: Ev, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'guard') return [];
+    if (ev.type === 'probeDone') {
+      return ev.code === 0 ? [{ op: 'schedule', nodes: [(f.node as Extract<Node, { kind: 'guard' }>).body] }]
+                           : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
+    }
+    if (ev.type === 'childDone') return [{ op: 'finish', result: ev.result }];
+    return [];
+  },
+};
+
+/** ---------------- expand: for: perezoso, ITEM/KEY por iteración ---------------- */
+const expandStrategy = {
+  start(f: Frame, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'expand') return [];
+    const list = f.node.scope[f.node.sourceVar];
+    f.state.items = Array.isArray(list) ? list : [String(list ?? '')];
+    f.state.i = 0;
+    return this.next(f);
+  },
+  next(f: Frame): Cmd[] {
+    if (f.node.kind !== 'expand') return [];
+    const items = f.state.items as unknown[];
+    const i = Number(f.state.i ?? 0);
+    if (i >= items.length) return [{ op: 'finish', result: done() }];
+    const item = (items[i] ?? '') as import('../types.ts').VarValue;   // items viene del scope: VarValue por construcción
+    const rendered = renderStepCompiled({ ...f.node.raw, for: undefined }, { ...f.node.scope, ITEM: item, KEY: String(i) }, f.node.ctx, f.node.baseDir, `${f.node.where} (ITEM=${String(item)})`);
+    return [{ op: 'schedule', nodes: [stepNode(rendered, `${f.node.where}[${i}]`, f.node.baseDir, f.node.envChain, f.node.fallbackIgnore)] }];
+  },
+  event(f: Frame, ev: Ev, svc: Svc): Cmd[] {
+    if (f.node.kind !== 'expand' || ev.type !== 'childDone') return [];
+    if (ev.result.status === 'failed') return [{ op: 'finish', result: ev.result }];
+    f.state.i = Number(f.state.i ?? 0) + 1;
+    return this.next(f);
+  },
+};
+
+/** ---------------- call: join al core (dedup/ciclos los decide loop.ts) ---------------- */
+const callStrategy = {
+  start(f: Frame): Cmd[] {
+    if (f.node.kind !== 'call') return [];
+    return [{ op: 'join', target: f.node.target, vars: f.node.vars, timeout: f.node.timeout }];
+  },
+  event(f: Frame, ev: Ev): Cmd[] {
+    if (f.node.kind !== 'call') return [];
+    if (ev.type === 'joinDone') return [{ op: 'finish', result: ev.result }];
+    return [];
+  },
+};
+
+/** ---------------- effect: eco + spawn (dry corta antes) + ignoreError local ---------------- */
+const effectStrategy = {
+  start(f: Frame, svc: Svc): Cmd[] {
+    if (f.node.kind !== 'effect') return [];
+    const step = f.node.step;
+    const label = step.echo ?? String((step.args as { cmd?: string }).cmd ?? step.driver);
+    const cmds: Cmd[] = step.silent ? [] : [{ op: 'echo', text: `$ ${label}` }];
+    if (svc.dry) { cmds.push({ op: 'finish', result: done() }); return cmds; }
+    const node = f.node as Extract<Node, { kind: 'effect' }>;
+    cmds.push({ op: 'spawn', step, dir: step.dir ?? node.baseDir, envChain: node.envChain });
+    return cmds;
+  },
+  event(f: Frame, ev: Ev, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'effect' || ev.type !== 'effectDone') return [];
+    const step = f.node.step;
+    const label = step.echo ?? String((step.args as { cmd?: string }).cmd ?? step.driver);
+    if (ev.result.ok) return [{ op: 'finish', result: done() }];
+    if (step.ignoreError && (ev.result.kind === 'exit' || ev.result.kind === 'timeout')) {
+      return [
+        { op: 'echo', text: `⚠ cmds ignorado (${ev.result.kind}): ${ev.result.message}`, force: true },
+        { op: 'finish', result: done() },
+      ];
+    }
+    // B3: el kind original (exit|timeout|engine) viaja intacto hacia el padre
+    return [{ op: 'finish', result: failed(ev.result.kind, ev.result.exitCode, ev.result.message) }];
+  },
+};
+
+/** ---------------- task: guard → deps (paralelo) → body (seq) ---------------- */
+const taskStrategy = {
+  start(f: Frame, svc: Svc): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    const node = f.node;
+    if (node.guard?.type === 'platforms') {
+      return node.guard.accepts.includes(svc.platform) ? this.deps(f) : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
+    }
+    if (node.guard?.type === 'shellProbe' && !svc.dry) return [{ op: 'probe', test: node.guard }];
+    return this.deps(f);
+  },
+  deps(f: Frame): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    f.state.phase = 'deps';
+    if (!f.node.deps.length) return this.body(f);
+    return [{ op: 'schedule', nodes: [{ kind: 'parallel', items: f.node.deps }] }];
+  },
+  body(f: Frame): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    f.state.phase = 'body';
+    return [{ op: 'schedule', nodes: [f.node.body] }];
+  },
+  event(f: Frame, ev: Ev, _svc: Svc): Cmd[] {
+    if (f.node.kind !== 'task') return [];
+    if (ev.type === 'probeDone') {
+      return ev.code === 0 ? this.deps(f) : [{ op: 'finish', result: { status: 'skipped', exitCode: 0 } }];
+    }
+    if (ev.type !== 'childDone') return [];
+    if (f.state.phase === 'deps') {
+      if (ev.result.status === 'failed') {
+        return [{ op: 'finish', result: { ...ev.result, message: ev.result.message ?? 'deps fallaron' } }];
+      }
+      return this.body(f);
+    }
+    return [{ op: 'finish', result: ev.result }];
+  },
+};
+
+/** dispatch: el único mecanismo de selección de estrategia (§L.2) */
+export const STRATEGIES: Record<Node['kind'], { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }> = {
+  seq: seqStrategy,
+  parallel: parallelStrategy,
+  guard: guardStrategy,
+  expand: expandStrategy,
+  call: callStrategy,
+  effect: effectStrategy,
+  task: taskStrategy,
+};
+
+export type { GuardTest };

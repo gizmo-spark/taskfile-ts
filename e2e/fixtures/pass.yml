@@ -1,0 +1,6 @@
+version: '3'
+tasks:
+  ok:
+    desc: pasa siempre (baseline de exit code 0)
+    cmds:
+      - echo "pass fixture"

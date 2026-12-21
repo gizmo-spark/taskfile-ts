@@ -1,0 +1,54 @@
+# Root Taskfile — executed BY the taskrunner itself (dogfooding loop).
+# From this directory:  taskrun            → full check
+#                       taskrun list       → what runs
+version: '3'
+
+vars:
+  ROOT: '{{.TASKFILE_DIR}}'
+
+tasks:
+  default:
+    desc: full check (unit → selfhost → lint → typecheck → e2e)
+    cmds:
+      - task: unit
+      - task: selfhost
+      - task: typecheck
+      - task: e2e
+      - 'echo "taskrunner check: ALL GREEN"'
+
+  unit:
+    desc: node --test suite of the engine
+    cmds:
+      - cd "{{.ROOT}}" && node --test "test/**/*.test.ts" 2>&1 | tail -8
+
+  selfhost:
+    desc: semantic regression using the engine as a library
+    cmds:
+      - node "{{.ROOT}}/tools/selfhost.mjs"
+
+
+  typecheck:
+    desc: tsc strict (skips politely until devDependencies are installed)
+    cmds:
+      - |
+        if [ -x "{{.ROOT}}/node_modules/.bin/tsc" ]; then
+          "{{.ROOT}}/node_modules/.bin/tsc" --noEmit -p "{{.ROOT}}/tsconfig.json" && echo "typecheck ok"
+        else
+          echo "WARN: typescript devDep not installed (npm i) — typecheck skipped"
+        fi
+
+  e2e:
+    desc: self-hosted e2e suite (this same Taskfile family in e2e/)
+    cmds:
+      - bash "{{.ROOT}}/e2e/run.sh"
+
+  golden:
+    desc: parity vs the real go-task binary (skips politely when absent)
+    cmds:
+      - node "{{.ROOT}}/tools/golden.mjs"
+
+  quick:
+    desc: fast loop while iterating (unit + selfhost only)
+    cmds:
+      - task: unit
+      - task: selfhost

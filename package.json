@@ -1,0 +1,29 @@
+{
+  "name": "taskfile-ts",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "Port del core de Taskfile (go-task) a TypeScript/Node \u2014 runner local de recetas replicables. Corre en Node y Bun.",
+  "bin": {
+    "taskrun": "./bin/taskrun"
+  },
+  "engines": {
+    "node": ">=22.18",
+    "bun": ">=1.1"
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "bun:test": "bun test test/",
+    "selfhost": "node tools/selfhost.mjs",
+    "golden": "node tools/golden.mjs",
+    "traces": "node tools/gen-traces.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

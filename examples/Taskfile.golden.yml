@@ -1,0 +1,25 @@
+version: '3'
+tasks:
+  all:
+    deps: [a, b]
+    cmds:
+      - echo "final"
+  a:
+    cmds:
+      - sleep 0.2
+      - echo "a"
+  b:
+    cmds:
+      - sleep 0.2
+      - echo "b"
+  rambo:
+    deps: [lento, roto]
+    cmds:
+      - echo "no corre"
+  lento:
+    cmds:
+      - sleep 0.2
+      - echo "hermano terminó"
+  roto:
+    cmds:
+      - exit 3

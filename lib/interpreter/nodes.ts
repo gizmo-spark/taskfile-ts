@@ -1,0 +1,120 @@
+/**
+ * IR composite del núcleo v4 (ESPECIFICACION §L.1). Todo nodo es dato: kinds cerrados en el core,
+ * sin callbacks del usuario (ctx viaja solo dentro de 'expand', plano interno del motor).
+ * El plan se construye POR INVOCACIÓN (vars/sh: ya resueltos por compile.ts); la ejecución es el
+ * loop de frames de ./loop.ts despachando estrategias por registry (§L.2).
+ */
+import { compileScope, renderStepCompiled, taskBaseDir, type CompileCtx } from '../compile.ts';
+import type { CompiledStep } from '../compiled.ts';
+import type { RunMode, Taskfile, VarValue } from '../types.ts';
+import { render } from '../template.ts';
+
+export type Source = { file?: string; line?: number; col?: number; where?: string };
+
+export type GuardTest =
+  | { type: 'platforms'; accepts: string[] }
+  | { type: 'shellProbe'; script: string; dir: string };
+
+export type Node =
+  | { kind: 'task'; name: string; runMode: RunMode; hashKey: string; deps: Node[]; body: Node; silent?: boolean; guard?: GuardTest; timeout?: number }
+  | { kind: 'seq'; items: Node[] }
+  | { kind: 'parallel'; items: Node[] }
+  | { kind: 'expand'; sourceVar: string; raw: CompiledStep; scope: Record<string, VarValue>; baseDir: string; ctx: CompileCtx; where: string; envChain?: Record<string, string>; fallbackIgnore?: boolean; guard?: GuardTest }
+  | { kind: 'guard'; test: GuardTest; body: Node }
+  | { kind: 'call'; target: string; vars: Record<string, unknown>; timeout?: number; src?: Source }
+  | { kind: 'effect'; step: CompiledStep; baseDir: string; envChain?: Record<string, string>; src?: Source };
+
+function renderCallVars(vars: Record<string, unknown> | undefined, scope: Record<string, VarValue>, ctx: CompileCtx, where: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(vars ?? {})) out[k] = typeof v === 'string' ? render(v, scope, { strict: ctx.strictVars, where }) : v;
+  return out;
+}
+
+/** step ya resuelto → nodo effect | call (task-ref es CONTROL, no driver, en este núcleo) */
+export function stepNode(rendered: CompiledStep, where: string, baseDir: string, envChain?: Record<string, string>, fallbackIgnore?: boolean): Node {
+  const guard: GuardTest | undefined = rendered.platforms?.length
+    ? { type: 'platforms', accepts: rendered.platforms }
+    : rendered.if ? { type: 'shellProbe', script: rendered.if, dir: rendered.dir ?? baseDir } : undefined;
+  const leaf: Node = rendered.driver === 'task-ref'
+    ? { kind: 'call', target: String((rendered.args as { task?: string }).task ?? ''), vars: (rendered.args as { vars?: Record<string, unknown> }).vars ?? {}, timeout: rendered.timeout, src: { where } }
+    : { kind: 'effect', step: { ...rendered, ignoreError: rendered.ignoreError ?? fallbackIgnore, if: undefined, platforms: undefined }, baseDir, envChain, src: { where } };
+  return guard ? { kind: 'guard', test: guard, body: leaf } : leaf;
+}
+
+/** cmd del spec → nodo, dejando `for:` perezoso (§L.1: el body no se clona N veces acá) */
+function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: CompileCtx, baseDir: string, where: string, envChain?: Record<string, string>, fallbackIgnore?: boolean): Node {
+  if (rawStep.for?.var) {
+    return { kind: 'expand', sourceVar: rawStep.for.var, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
+  }
+  return stepNode(renderStepCompiled(rawStep, scope, ctx, baseDir, where), where, baseDir, envChain, fallbackIgnore);
+}
+
+function hashPlan(name: string, deps: Node[], steps: CompiledStep[]): string {
+  return JSON.stringify({
+    name,
+    deps: deps.map((d) => (d.kind === 'call' ? [d.target, d.vars] : d.kind)),
+    steps: steps.map((s) => [s.driver, s.args, s.dir ?? '', s.env ?? {}, s.platforms ?? [], s.if ?? '']),
+  });
+}
+
+export async function buildTaskPlan(name: string, callVars: Record<string, unknown> | undefined, ctx: CompileCtx): Promise<Node> {
+  const task = ctx.taskfile.tasks[name];
+  if (!task) throw new Error(`task inexistente: ${name}`);
+  const baseDir = taskBaseDir(task, ctx);
+  const scope = await compileScope(task, callVars, ctx, baseDir);
+
+  const deps: Node[] = (task.deps ?? []).map((d) => ({
+    kind: 'call' as const,
+    target: d.task,
+    vars: renderCallVars(d.vars, scope, ctx, `tasks.${name}.deps ${d.task}`),
+    timeout: d.timeout,
+    src: { where: `tasks.${name}.deps` },
+  }));
+
+  const cmds = task.cmds ?? [];
+  const envChain = { ...(ctx.taskfile.env ?? {}), ...(task.env ?? {}) } as Record<string, string>;
+  const items: Node[] = cmds.map((s, i) => cmdNode(s, scope, ctx, baseDir, `tasks.${name}.cmds[${i}]`, envChain, task.ignoreError));
+  const body: Node = { kind: 'seq', items };
+
+  const guard: GuardTest | undefined = task.platforms?.length
+    ? { type: 'platforms', accepts: task.platforms }
+    : scope && task.if ? { type: 'shellProbe', script: render(task.if, scope, { strict: ctx.strictVars, where: `tasks.${name}.if` }), dir: baseDir } : undefined;
+
+  const node: Node = {
+    kind: 'task',
+    name,
+    runMode: task.run ?? ctx.taskfile.run ?? 'always',
+    hashKey: hashPlan(name, deps, cmds),
+    deps,
+    body,
+    silent: task.silent,
+    timeout: task.timeout,
+    guard,
+  };
+  return node;
+}
+
+/** impresión del plan ⚙️ (task explain / web sim): un nodo por línea, con origen 🖥 cuando se conoce */
+export function describePlan(node: Node, depth = 0, out: string[] = []): string[] {
+  const label: Record<Node['kind'], string> = {
+    task: () => `task ${node.kind === 'task' ? node.name : ''} [run:${node.kind === 'task' ? node.runMode : ''}${node.kind === 'task' && node.timeout ? ` timeout:${node.kind === 'task' ? node.timeout : ''}` : ''}]`,
+    seq: () => 'seq (cmds secuenciales)',
+    parallel: () => 'parallel (deps, SIEMPRE en paralelo)',
+    expand: () => `for {{.${node.kind === 'expand' ? node.sourceVar : '?'}}} → N hijos en el loop`,
+    guard: () => node.kind === 'guard' ? (node.test.type === 'platforms' ? `guard platforms ${JSON.stringify(node.test.accepts)}` : `guard if ${JSON.stringify(node.test.script)}`) : 'guard',
+    call: () => `call ${node.kind === 'call' ? node.target : ''}${node.kind === 'call' && node.timeout ? ` (timeout ${node.timeout}ms)` : ''}`,
+    effect: () => `${node.kind === 'effect' ? node.step.driver : ''}: ${String((node.kind === 'effect' ? (node.step.echo ?? node.step.args.cmd) : '') ?? '')}`,
+  };
+  out.push(`${'  '.repeat(depth)}· ${label[node.kind]()}`);
+  if (node.kind === 'task' && node.deps.length) {
+    out.push(`${'  '.repeat(depth + 1)}· parallel (deps, SIEMPRE en paralelo — convención del loop ⚙️)`);
+    for (const d of node.deps) describePlan(d, depth + 2, out);
+    describePlan(node.body, depth + 1, out);
+    return out;
+  }
+  const kids = node.kind === 'task' ? [node.body] : node.kind === 'guard' ? [node.body] : (node as { items?: Node[] }).items ?? [];
+  for (const k of kids) describePlan(k, depth + 1, out);
+  return out;
+}
+
+export type { Taskfile };

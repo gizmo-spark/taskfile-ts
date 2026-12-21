@@ -1,0 +1,37 @@
+# e2e self-hosted: este Taskfile se ejecuta con el PROPIO port (taskrun), no con go-task.
+# Capas: unit (node --test) → selfhost (regresión semántica vía lib/) → exit-codes (CLI real sub-proceso).
+version: '3'
+
+vars:
+  OUT: '{{.TASKFILE_DIR}}/out'
+  ROOT: '{{.TASKFILE_DIR}}/..'
+  CLI: '${TASKRUNNER_CLI_BIN:-node ../bin/taskrun}'
+
+tasks:
+  default:
+    desc: suite completa (unit + selfhost + exit-codes)
+    cmds:
+      - task: unit
+      - task: selfhost
+      - task: exit-codes
+      - echo "e2e completo OK"
+
+  unit:
+    desc: node --test (suite del motor)
+    cmds:
+      - cd "{{.ROOT}}" && node --test "test/**/*.test.ts" 2>&1 | tee "{{.OUT}}/unit.log" | grep -E "^ℹ (tests|pass|fail)"
+      - node -e 'const l=require("fs").readFileSync("{{.OUT}}/unit.log","utf8"); const f=/^ℹ fail (\d+)/m.exec(l); if(!f||f[1]!=="0"){console.error("unit failures:",f&&f[1]);process.exit(1)}'
+
+  selfhost:
+    desc: regresión semántica usando el motor como librería (sin CLI)
+    cmds:
+      - node "{{.ROOT}}/tools/selfhost.mjs"
+
+  exit-codes:
+    desc: el CLI termina 1 cuando una task falla y 0 cuando pasa (sub-proceso real)
+    cmds:
+      - '{{.CLI}} --file "{{.TASKFILE_DIR}}/fixtures/pass.yml" ok'
+      - 'ec=0; {{.CLI}} --file "{{.TASKFILE_DIR}}/fixtures/fail.yml" boom || ec=$?; test "$ec" -eq 201 && echo "exit1-ok" > "{{.OUT}}/fail.marker"'
+      - test -f "{{.OUT}}/fail.marker"
+      - '{{.CLI}} --file "{{.TASKFILE_DIR}}/fixtures/parallel.yml" all'
+      - 'test -f "{{.OUT}}/pa.txt" && test -f "{{.OUT}}/pb.txt" && echo "deps paralelas ✔"'

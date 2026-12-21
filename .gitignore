@@ -1,0 +1,8 @@
+node_modules/
+e2e/out/
+.task/
+*.log
+.DS_Store
+# el clone de referencia no se commitea (8 MB, reproducible con git clone --depth 1)
+research/go-task-src/
+kestra-src/

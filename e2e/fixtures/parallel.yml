@@ -1,0 +1,17 @@
+version: '3'
+vars:
+  OUT: '{{.TASKFILE_DIR}}/../out'
+tasks:
+  all:
+    desc: dos deps paralelas que escriben marcadores (se corren a sí mismo con el port)
+    deps: [pa, pb]
+    cmds:
+      - test -f "{{.OUT}}/pa.txt" && test -f "{{.OUT}}/pb.txt" && echo "ambas deps terminaron"
+  pa:
+    cmds:
+      - sleep 0.1
+      - echo a > "{{.OUT}}/pa.txt"
+  pb:
+    cmds:
+      - sleep 0.1
+      - echo b > "{{.OUT}}/pb.txt"

@@ -1,0 +1,14 @@
+id: taskrunner
+kind: style
+language: typescript
+extensions: ['.ts']
+description: Architecture + hygiene recipes for the taskrunner addon (mirrors AGENTS.md)
+rules:
+  - tr-project-layout
+  - tr-lib-pure
+  - tr-no-console-in-lib
+  - tr-erasable-ts
+  - tr-unjustified-cast
+  - tr-no-cloud-deps
+  - tr-registry-dispatch
+  - tr-v4-layout

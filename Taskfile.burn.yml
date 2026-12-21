@@ -1,0 +1,58 @@
+# Taskfile.burn.yml — burner de TODOs con trabajadores pi headless.
+# El orquestador es NUESTRO runner: taskrun --file Taskfile.burn.yml burn [MAX=n] [ITEM="..."]
+# Cada iteración: snapshot → pi -p (un solo ítem) → gate → commit del worker O reset duro.
+version: '3'
+
+vars:
+  MODEL: '{{.MODEL | default "opencode-go/deepseek-v4.1-flash"}}'
+  MAX: '{{.MAX | default "3"}}'
+  ITEM: '{{.ITEM | default ""}}'
+  ROOT: '{{.TASKFILE_DIR}}'
+  CLI: '${TASKRUNNER_CLI_BIN:-taskrun}'
+
+tasks:
+  burn:
+    desc: quemar TODOs 🖥 con workers pi hasta vaciar (tope MAX, default 3)
+    cmds:
+      - |
+        n=0
+        while :; do
+          rest=$(grep -c '^[[:space:]]*- \[ \]' "{{.ROOT}}/TODO.md" || true)
+          echo "== restantes: $rest | iteración $n/{{.MAX}}"
+          [ "$rest" -eq 0 ] && echo "TODO.md vacío 🎉" && break
+          [ "$n" -ge {{.MAX}} ] && echo "tope MAX alcanzado" && break
+          n=$((n+1))
+          {{.CLI}} task --file "{{.ROOT}}/Taskfile.burn.yml" burn-one MODEL="{{.MODEL}}" ITEM="{{.ITEM}}" || echo "-- iteración $n falló, sigo --"
+        done
+
+  burn-one:
+    desc: un trabajador = un ítem del TODO, con gate y revert automático
+    timeout: '15m'
+    vars:
+      BASE: { sh: 'git -C "{{.TASKFILE_DIR}}" rev-parse HEAD' }
+      TAREA: '{{if .ITEM}}Implementá exactamente este ítem del TODO: {{.ITEM}}{{else}}Elegí el PRIMER ítem "- [ ]" de TODO.md{{end}}'
+    cmds:
+      - |
+        cd "{{.ROOT}}"
+        echo "== snapshot {{.BASE}}"
+        pi -p --approve --model "{{.MODEL}}" --no-session -n "burn-$(date +%s)" "
+        Estás en el repo taskfile-ts (directorio actual). Leé AGENTS.md (reglas: inglés en código, TDD,
+        sin switch en lib/interpreter, cero deps nuevas, gate obligatorio) y TODO.md.
+        {{.TAREA}} (SOLO ese ítem; nada de mejoras extra).
+        Gate para dar por hecho: 'node --test \"test/**/*.test.ts\"' + 'node tools/selfhost.mjs' ambas verdes.
+        Si pasás: marcá el ítem [x] en TODO.md con un comentario corto y hacé UN git commit (autores: usa -c user.name=pi-worker -c user.email=worker@local).
+        Si no podés pasar el gate: revertí tus cambios y explicá por qué en la última línea.
+        Última línea de tu respuesta: DONE <descripción> o BLOCKED <razón>."
+      - |
+        cd "{{.ROOT}}"
+        if node --test "test/**/*.test.ts" >/tmp/burn-gate.log 2>&1 && node tools/selfhost.mjs >>/tmp/burn-gate.log 2>&1; then
+          echo "== gate OK"
+        else
+          echo "== gate roto → reset --hard {{.BASE}}"; git reset --hard "{{.BASE}}" >/dev/null; exit 1
+        fi
+
+  burn-status:
+    desc: qué queda y qué hicieron los workers
+    cmds:
+      - grep -c '^[[:space:]]*- \[ \]' TODO.md | xargs echo "ítems pendientes:"
+      - "git log --oneline --author=pi-worker | head -5 | sed 's/^/  worker: /'"

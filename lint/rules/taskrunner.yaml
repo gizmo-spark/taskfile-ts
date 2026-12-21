@@ -1,0 +1,95 @@
+rules:
+  # Project shape: the atom layers must exist (DESIGN §4)
+  - id: tr-project-layout
+    type: required_paths
+    paths:
+      - lib
+      - plugins
+      - test
+      - e2e
+      - tools
+    severity: error
+    message: 'taskrunner is missing an expected directory: {path} (see DESIGN §2)'
+
+  # AGENTS rule 9: lib/ must stay pure — no CLI internals, no network/cloud modules
+  - id: tr-lib-pure
+    type: import_forbidden
+    scope:
+      - 'lib/*.ts'
+      - 'lib/**/*.ts'
+    imports:
+      - 'internal-cli'
+      - 'cli-main'
+      - 'src/lib/'
+      - 'node:http'
+      - 'node:https'
+      - 'node:dns'
+    severity: error
+    message: 'lib/ must not import the CLI or networking ({import}) — inject effects instead'
+
+  # AGENTS rule 4/8 of the engine: output goes through the injected Sink, never direct console
+  - id: tr-no-console-in-lib
+    type: text_forbidden
+    scope:
+      - 'lib/*.ts'
+      - 'lib/**/*.ts'
+    pattern: 'console\.(log|error|warn)\s*\('
+    severity: error
+    message: 'lib/ must emit through the injected Sink, not console'
+
+  # AGENTS rule 11: erasable-only TS (Node strip + bun compile --aot)
+  - id: tr-erasable-ts
+    type: text_forbidden
+    scope:
+      - 'lib/*.ts'
+      - 'test/*.ts'
+      - 'lib/**/*.ts'
+      - 'test/**/*.ts'
+    pattern: '^\s*(export\s+)?(enum|namespace)\s+[A-Za-z_]'
+    severity: error
+    message: 'non-erasable TypeScript (enum/namespace) breaks Node strip and bun AOT — use const objects + unions'
+
+  # AGENTS rule 5: casts need a justification comment on the line above
+  - id: tr-unjustified-cast
+    type: text_forbidden
+    scope:
+      - 'lib/*.ts'
+      - 'lib/**/*.ts'
+    pattern: '\bas never\b(?!\s*//)'
+    exclude:
+      - 'test/**'
+    severity: warn
+    message: 'ungrounded "as never" cast — fix the type or justify it inline'
+
+  # Núcleo v4 (§L): el dispatch es por registry; nada de switch sobre kinds/ops
+  - id: tr-registry-dispatch
+    type: text_forbidden
+    scope:
+      - 'lib/interpreter/*.ts'
+    pattern: '\bswitch\s*\('
+    severity: error
+    message: 'interpreter must dispatch via lookup tables (STRATEGIES/handlers), never switch'
+
+  - id: tr-v4-layout
+    type: required_paths
+    paths:
+      - lib/interpreter/nodes.ts
+      - lib/interpreter/strategies.ts
+      - lib/interpreter/loop.ts
+      - lib/locate.ts
+    severity: error
+    message: 'núcleo v4 missing interpreter module: {path} (ESPECIFICACION §L)'
+
+  # Night-shift safety rule: the runner itself must not gain cloud SDKs
+  - id: tr-no-cloud-deps
+    type: import_forbidden
+    scope:
+      - 'lib/*.ts'
+      - 'plugins/*.js'
+      - 'lib/**/*.ts'
+    imports:
+      - '@aws'
+      - 'kubernetes'
+      - 'octokit'
+    severity: error
+    message: 'cloud/cluster SDKs are out of scope for this runner ({import})'

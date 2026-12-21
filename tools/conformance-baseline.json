@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-21T17:32:15.748Z",
- "conformance": 79,
+ "generated": "2026-12-21T17:38:30.323Z",
+ "conformance": 81,
  "oracle": "go-task present",
  "results": [
   {
    "id": "root/version-required",
    "cat": "root",
-   "status": "fail",
+   "status": "unsupported",
    "note": "rejected with path+line (by design; counted as handled floor)",
    "oracle": "diff"
   },
@@ -15,140 +15,140 @@
    "cat": "root",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/env",
    "cat": "root",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/run-default",
    "cat": "root",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/silent",
    "cat": "root",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/dotenv",
    "cat": "root",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/includes-1level",
    "cat": "root",
    "status": "pass",
    "note": "one level only; nested includes/DAG + include var layers = phase 2",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/includes-alias",
    "cat": "root",
-   "status": "fail",
+   "status": "pass",
    "note": "alias→ns:default + ns:t work; excludes/flatten/dir per include missing",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/output",
    "cat": "root",
    "status": "partial",
    "note": "accepted+ignored; grouped/prefixed writers = phase 2",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "root/watch-interval",
    "cat": "root",
    "status": "partial",
    "note": "watch not ported by decision (ADR §9 no-port list)",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/cmds-list",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/cmd-singular",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/deps-parallel",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/vars-local",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/env-local",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/dir",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/run-once",
    "cat": "task",
    "status": "pass",
    "note": "once=por nombre (ignora vars) like Task; when_changed = plan-hash lite",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/platforms-skip",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/if-skip",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/aliases",
    "cat": "task",
-   "status": "fail",
+   "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/ignore-error",
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/timeout-task",
@@ -162,21 +162,21 @@
    "cat": "task",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/status-up-to-date",
    "cat": "task",
    "status": "partial",
    "note": "accepted+ignored; .task/ checksum engine = phase 2 (terraformer key)",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/sources-generates",
    "cat": "task",
    "status": "partial",
    "note": "accepted+ignored; same phase-2 fingerprint work",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/preconditions",
@@ -204,47 +204,47 @@
    "cat": "task",
    "status": "partial",
    "note": "accepted+ignored (pairs with prompt)",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/defer",
    "cat": "task",
-   "status": "pass",
+   "status": "unsupported",
    "note": "rejected as unknown key inside cmd (defer semantics = phase 2: fresh ctx + EXIT_CODE)",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "task/failfast",
    "cat": "task",
    "status": "partial",
    "note": "accepted+ignored; global --failfast works, per-task flag pending",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "var/value-key",
    "cat": "vars",
    "status": "pass",
    "note": "works",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "var/sh-cached",
    "cat": "vars",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "var/ref",
    "cat": "vars",
-   "status": "pass",
+   "status": "unsupported",
    "note": "rejected with clear message (objects via ref = phase 2)",
    "oracle": "diff"
   },
   {
    "id": "var/secret",
    "cat": "vars",
-   "status": "fail",
+   "status": "partial",
    "note": "accepted+ignored; LogCmd masking = phase 2",
    "oracle": "diff"
   },
@@ -253,77 +253,77 @@
    "cat": "for",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "for/split",
    "cat": "for",
-   "status": "fail",
+   "status": "unsupported",
    "note": "string vars treated as single ITEM; split=/as: = phase 2",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "for/matrix",
    "cat": "for",
-   "status": "pass",
+   "status": "partial",
    "note": "cartesian matrices not ported (phase 2)",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "cli/kv",
    "cat": "cli",
    "status": "pass",
    "note": "K=V lands on taskfile layer (task vars win) — matches Task exactly",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "cli/cli-args",
    "cat": "cli",
-   "status": "fail",
+   "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "cli/dry",
    "cat": "cli",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "cli/concurrency",
    "cat": "cli",
    "status": "pass",
    "note": "slot accounting on effects only (join never holds, B1 fixed)",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "cli/failfast",
    "cat": "cli",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "cli/exit-code-x",
    "cat": "cli",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "sem/declared-join-order",
    "cat": "semantics",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "sem/task-ref",
    "cat": "semantics",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   },
   {
    "id": "sem/engine-not-ignored",
@@ -344,7 +344,7 @@
    "cat": "semantics",
    "status": "pass",
    "note": "",
-   "oracle": "diff"
+   "oracle": "match"
   }
  ]
 }

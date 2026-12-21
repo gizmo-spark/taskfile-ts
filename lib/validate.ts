@@ -36,6 +36,7 @@ function normalizeVar(name: string, raw: unknown, path: string): { value: unknow
   if (Array.isArray(raw)) return { value: raw };
   if (typeof raw === 'object') {
     const keys = Object.keys(raw as object);
+    if (keys.includes('secret')) warnings.push(`var "${name}": secret: not ported yet (phase 2) — treated as literal`);
     const isRef = keys.includes('ref');
     if (isRef) throw new SpecError('ref: no support in phase 1 (declare it and we will port it)', `${path}.${name}`);
     const isSh = keys.includes('sh');
@@ -64,13 +65,26 @@ function normalizeDep(raw: RawDep, path: string): Dep {
   throw new SpecError('dep must be a string or {task: name}', path);
 }
 
+function warnFor(rawFor: unknown, path: string): void {
+  if (rawFor && typeof rawFor === 'object' && !Array.isArray(rawFor)) {
+    const f = rawFor as Record<string, unknown>;
+    if (f.matrix) warnings.push(`for: matrix not ported yet (phase 2)${path ? ` (in ${path})` : ''} — ignored`);
+    if (f.split !== undefined || f.as) warnings.push(`for: split:/as: not ported yet (phase 2)${path ? ` (in ${path})` : ''} — treated as whole-value ITEM`);
+  }
+}
+
 function normalizeCmd(raw: RawCmd, path: string): Step {
   if (typeof raw === 'string') return { driver: 'shell', args: { cmd: raw }, echo: raw };
   if (Array.isArray(raw) || raw === null || typeof raw !== 'object') throw new SpecError('cmd must be a string or map', path);
   const map = raw as Record<string, unknown>;
+  if (map.defer !== undefined && Object.keys(map).length === 1) {
+    warnFor(undefined, path);
+    return { driver: 'shell', args: { cmd: String(map.defer) }, ignoreError: true, echo: `defer (ignored): ${String(map.defer)}`, _deferred: true } as Step;
+  }
   for (const k of Object.keys(map)) if (CMD_UNPORTED.has(k)) warnings.push(`cmd with "${k}:" not ported — ignored`);
   checkKeys(map, new Set([...CMD_KEYS, ...CMD_UNPORTED]), path);
   const has = (k: string): boolean => map[k] !== undefined;
+  warnFor(map.for, path);
   if (has('cmd') && has('task')) throw new SpecError('a cmd cannot have cmd: and task: together', path);
   if (has('task')) {
     return {
@@ -190,7 +204,7 @@ export function validate(raw: unknown, opts: { path?: string } = {}): Taskfile {
   // task aliases → alias-tasks that delegate (same as includes)
   for (const [name, task] of Object.entries(tasks)) {
     for (const alias of task.aliases ?? []) {
-      if (!tasks[alias]) tasks[alias] = { name: alias, desc: `alias → ${name}`, cmds: [{ driver: 'task-ref', args: { task: name } }] };
+      if (!tasks[alias]) tasks[alias] = normalizeTask(alias, { desc: `alias → ${name}`, cmds: [{ task: name }] } as RawTask, `${where}.tasks-alias`);
     }
   }
   return {

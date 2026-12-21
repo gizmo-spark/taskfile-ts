@@ -72,6 +72,13 @@ export function expandIncludes(raw: RawObj, opts: IncludeOpts, baseDir: string):
     // alias: ns and each aliases[] → task that delegates to ns:default
     const defaultName = `${ns}:default`;
     const aliasNames = [ns, ...(Array.isArray(entry.aliases) ? entry.aliases.map(String) : [])];
+    // alias como namespace alternativo: `alias:task` delega en `ns:task` (go-task)
+    for (const alias of aliasNames) {
+      for (const name of Object.keys(childTasks)) {
+        const flat = `${alias}:${name}`;
+        if (!out.tasks[flat]) out.tasks[flat] = { desc: `alias → ${ns}:${name}`, cmds: [{ task: `${ns}:${name}` }] };
+      }
+    }
     if (out.tasks[defaultName]) {
       for (const alias of aliasNames) {
         if (!out.tasks[alias]) out.tasks[alias] = { desc: (entry.desc as string | undefined) ?? `alias → ${defaultName}`, cmds: [{ task: defaultName }] };

@@ -1,5 +1,7 @@
 # taskfile-ts
 
+[![ci](https://github.com/gizmo-spark/taskfile-ts/actions/workflows/ci.yml/badge.svg)](https://github.com/gizmo-spark/taskfile-ts/actions/workflows/ci.yml)
+
 Port del core de **Taskfile** (go-task) a TypeScript/Node, más un superset propio para recetas
 replicables:
 

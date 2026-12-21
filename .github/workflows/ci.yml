@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        runtime: [node, bun]
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@v2
+      - run: npm ci --no-audit --no-fund
+      - name: unit (node)
+        if: matrix.runtime == 'node'
+        run: node --test "test/**/*.test.ts"
+      - name: unit (bun)
+        if: matrix.runtime == 'bun'
+        run: bun test test/
+      - name: self-host regression
+        run: ${{ matrix.runtime == 'bun' && 'bun' || 'node' }} tools/selfhost.mjs
+      - name: e2e (the runner runs its own suite)
+        run: bash e2e/run.sh
+
+  golden:
+    # parity vs the real go-task binary — the repo's core claim, enforced
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: install go-task (reference oracle)
+        run: |
+          curl -sL https://taskfile.dev/install.sh | sh -s -- -d -b "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: node tools/golden.mjs

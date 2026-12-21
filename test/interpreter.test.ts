@@ -150,3 +150,15 @@ test('A5 explain: describePlan paints the ⚙️ tree without running sh:', asyn
   assert.ok(tree.some((l: string) => l.includes('call b')));
   assert.equal(state.calls.filter((c) => c === 'echo x').length, 0);
 });
+
+test('ADR-022 tssh: shell: tssh runs pipelines in-process (no bash spawn)', async () => {
+  const { spawn, state } = makeSpawn(() => { throw new Error('shell driver no debe spawnear nada'); });
+  const { sink, lines } = collectSink();
+  const r = await run({
+    taskfile: validate({ version: '3', shell: 'tssh', tasks: { p: { cmds: ['echo alpha | grep alph'] } } }),
+    tokens: ['p'], sink, spawn,
+  });
+  void state;
+  assert.equal(r.exitCode, 0, JSON.stringify([...r.report.outcomes.values()]));
+  assert.ok(lines.some((l) => l.includes('alpha')), lines.join('\n'));
+});

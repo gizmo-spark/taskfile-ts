@@ -71,6 +71,7 @@ export type Taskfile = {
   env: Record<string, string>;
   run?: RunMode;
   dotenv?: string[];
+  shell?: 'bash' | 'tssh';              // dialect: POSIX interpreter in-process (ADR-022)
   silent?: boolean;                  // silent cascade at file level (DIF #25)
   tasks: Record<string, Task>;
 };

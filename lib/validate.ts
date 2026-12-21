@@ -8,7 +8,7 @@ import { SpecError } from './errors.ts';
 import type { Dep, RawCmd, RawDep, RawTask, RunMode, Step, Task, Taskfile, VarValue } from './types.ts';
 
 // Sources: research/taskfile-schema.json (taskfile.dev/schema.json) + behavior verified in go-task-src.
-const TASKFILE_KEYS = new Set(['version', 'vars', 'env', 'run', 'tasks', 'includes', 'dotenv', 'default', 'silent']);
+const TASKFILE_KEYS = new Set(['version', 'vars', 'env', 'run', 'tasks', 'includes', 'dotenv', 'default', 'silent', 'shell']);
 const TASKFILE_UNPORTED = new Set(['output', 'method', 'use_gitignore', 'set', 'shopt', 'interval', 'defer', 'profile']);
 const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout']);
 // known from the schema but not yet ported: they are WARNED and ignored (the rest of the task runs)
@@ -169,6 +169,7 @@ export function validate(raw: unknown, opts: { path?: string } = {}): Taskfile {
     if ((tf as Record<string, unknown>)[k] !== undefined) warnings.push(`"${k}:" at the root is not in the port yet (see DESIGN §7) — ignored`);
   }
   if (tf.dotenv !== undefined && !Array.isArray(tf.dotenv)) throw new SpecError('dotenv: must be a list of files', where);
+  if (tf.shell !== undefined && !['bash', 'tssh'].includes(String(tf.shell))) throw new SpecError(`shell: must be bash|tssh, got "${String(tf.shell)}"`, where);
   if (typeof tf.version !== 'string' || tf.version.trim() === '') {
     throw new SpecError('version: required (string, e.g. "3")', where);
   }
@@ -198,6 +199,7 @@ export function validate(raw: unknown, opts: { path?: string } = {}): Taskfile {
     env: (tf.env ?? {}) as Record<string, string>,
     run: tf.run,
     dotenv: tf.dotenv as string[] | undefined,
+    shell: tf.shell as 'bash' | 'tssh' | undefined,
     silent: tf.silent as boolean | undefined,
     tasks,
   };

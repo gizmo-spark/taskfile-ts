@@ -91,8 +91,13 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     taskfile = { ...taskfile, env: { ...loadDotenv(taskfile.dotenv), ...taskfile.env } };
   }
 
+  let shell = shellDriver;
+  if (taskfile.shell === 'tssh') {
+    const { createTsshDriver } = await import('./drivers/tssh.ts');
+    shell = await createTsshDriver();
+  }
   const registry = createDriverRegistry({
-    shell: shellDriver,
+    shell,
     builtin: builtinDriver(opts.builtins ?? defaultBuiltins()),
     ...(opts.drivers ?? {}),
   });

@@ -69,22 +69,13 @@ async function main() {
   const argv = process.argv.slice(2);
   const m = await motor();
   const { flags, tokens } = split(argv);
-  const SUBS = ['list', 'explain', 'builtins', 'lint', 'version'];
+  const SUBS = ['list', 'explain', 'builtins', 'version'];
   const sub = flags._sub ?? (SUBS.includes(tokens[0]) ? tokens.shift() : undefined);
   if (flags.version || sub === 'version' || argv[0] === '-v') { console.log(`taskrun ${m.version ?? '0.1.0'} (taskfile-ts port)`); return; }
   if (flags.help || (argv.length === 0 && sub === undefined && tokens.length === 0)) { console.log(USAGE); return; }
   const fsMod = await import('node:fs');
   const parse = await yamlParse();
 
-  if (sub === 'lint') {
-    const { lintProject } = await import('../lib/lint.ts');
-    const profile = tokens[0] ?? 'taskrunner';
-    const res = lintProject(flags.dir ?? process.cwd(), { profileId: profile, recipesDir: flags.recipes ?? 'lint', parse });
-    for (const v of res.violations) process.stdout.write(`${v.severity.toUpperCase()} ${v.file}:${v.line}:${v.column} [${v.code}] ${v.message}\n`);
-    console.log(`lint: ${res.summary.errors} error(s), ${res.summary.warnings} warning(s), ${res.summary.total} violation(s)`);
-    process.exitCode = res.status === 'fail' ? 201 : 0;
-    return;
-  }
   if (sub === 'builtins') {
     for (const [name, b] of Object.entries(m.defaultBuiltins())) process.stdout.write(`!${name.padEnd(8)} ${b.doc}\n`);
     return;

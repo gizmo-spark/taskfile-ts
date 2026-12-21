@@ -86,7 +86,7 @@ tasks:
   ci-lint:
     desc: recipe linter (self-hosted, no external CLI)
     cmds:
-      - node bin/taskrun lint taskrunner --recipes lint --dir .
+      - npx recipe-lint run . --profile taskrunner --resources lint
 
   ci-e2e:
     desc: self-hosted e2e via this runner

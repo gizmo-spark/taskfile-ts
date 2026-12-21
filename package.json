@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "recipe-lint": "github:gizmo-spark/linter",
     "typescript": "^5.9.3"
   }
 }

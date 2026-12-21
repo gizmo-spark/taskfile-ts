@@ -39,6 +39,8 @@ Format: number · decision · why · consequences. One decision = one entry; no 
 
 - **ADR-018 CLI output = interleaved raw + symbolic band (golden 10/10).** ⚙ The child's stdout goes RAW to stdout (the `[task]` prefix only in stderr logs; colored `prefixed` style = phase 2). Execution failure → exit **201** by default (go-task's symbolic band); `-x` passes the real status. Canonical gate: `tools/golden.mjs` compares stdout+exit against the `task` binary in 10 cases (vars, layers, K=V, for, deps, once, ignore_error, platforms, ref, failure) and lives in `taskrun` (root Taskfile).
 
+- **ADR-021 Un solo linter: `recipe-lint` (dev-dep) en lugar del motor interno.** El mini-lint embebido (lib/lint.ts) fue borrado: las recetas YAML de `lint/` son idénticas en formato, así que `taskfile-ts` pasó a ser CONSUMIDOR del linter (`npx recipe-lint run . --profile taskrunner --resources lint`, devDependency vía GitHub, solo en CI/dev — el runtime del runner sigue con cero deps). Justificación: evitar un tercer linter; el upgrade ast_capture ya existe en su hogar. Regla: las recetas viven AQUIT (son de este repo), el motor allà.
+
 - **ADR-019 Node+Bun runtime portability without ifs.** ⚙️ The engine only uses APIs that Bun implements (node:child_process/fs/path, AbortSignal, timers) and the ONLY type anchor (`NodeJS.ProcessEnv`) was moved to `lib/platform.ts` (`ProcEnv`, `detectRuntime()`). Verified: `bun bin/taskrun`, `bun tools/selfhost.mjs` and `bun test` 58/58. If a runtime diverges, the gap is isolated in platform.ts, forbidden in drivers/loop. → Bun additionally leaves the AOT door open (ADR-016) without code changes.
 
 ## Open questions (with a name for the chat)

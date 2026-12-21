@@ -14,4 +14,3 @@ export { createDriverRegistry, shellDriver, builtinDriver, defaultBuiltins, defa
 export { render } from './template.ts';
 export { SpecError, CycleError, TaskRunError } from './errors.ts';
 export { version } from './meta.ts';
-export { lintProject, type LintResult, type Violation } from './lint.ts';

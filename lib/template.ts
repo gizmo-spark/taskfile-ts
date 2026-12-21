@@ -15,15 +15,13 @@ function lookup(path: string, vars: Record<string, VarValue>): unknown {
   let cur: unknown = vars;
   for (const key of path.split('.')) {
     if (!key) continue;
-    if (Array.isArray(cur)) {
-      const idx = Number(key);
-      if (Number.isNaN(idx)) return undefined;
-      cur = cur[idx];
-    } else if (cur !== null && typeof cur === 'object') {
-      cur = (cur as Record<string, unknown>)[key];
-    } else {
-      return undefined;
-    }
+    const step = {
+      array: (c, k) => { const i = Number(k); return Number.isNaN(i) ? undefined : (c as unknown[])[i]; },
+      object: (c, k) => (c as Record<string, unknown>)[k],
+      scalar: () => undefined,
+    } as const satisfies Record<string, (c: unknown, k: string) => unknown>;
+    const kind = Array.isArray(cur) ? 'array' : cur !== null && typeof cur === 'object' ? 'object' : 'scalar';
+    cur = step[kind](cur, key);
     if (cur === undefined) return undefined;
   }
   return cur;

@@ -53,8 +53,8 @@ export async function createTsshDriver(): Promise<Driver> {
       const shell = createShell({
         cwd: ctx.dir,
         env: { ...process.env, ...(ctx.env ?? {}) } as Record<string, string>,
-        fs: fsApi as never,
-        spawn: ctx.spawn as never,
+        fs: fsApi as never,   // structural FsApi; ts-sh types it locally without importing our module shape
+        spawn: ctx.spawn as never,   // engine SpawnFn is a structural superset of ts-sh's
         signal: ctx.signal,
         stdout: { write: (s: string) => { for (const l of stripEol(s).split('\n')) if (l.length) ctx.out?.('out', l); } },
         stderr: { write: (s: string) => { for (const l of stripEol(s).split('\n')) if (l.length) ctx.out?.('err', l); } },

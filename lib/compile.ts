@@ -42,33 +42,33 @@ async function runSh(script: string, dir: string, spawn: SpawnFn | undefined): P
 
 async function resolveVars(layered: Record<string, RawVar>, dir: string, ctx: CompileCtx, prev: Record<string, VarValue> = {}): Promise<Record<string, VarValue>> {
   const out: Record<string, VarValue> = { ...prev };
+  const isObj = (r: RawVar): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r);
+  const forms: Array<{ when: (r: RawVar) => boolean; handle: (r: RawVar, name: string) => Promise<VarValue> }> = [
+    { when: (r) => Array.isArray(r), handle: async (r) => r as VarValue },
+    { when: (r) => isObj(r) && 'sh' in r, handle: async (r, name) => {
+        const script = render(String((r as { sh: string }).sh), out, { strict: ctx.strictVars, where: `vars.${name}` });
+        if (ctx.dry) return '';                                           // fast-compile: dry never spawns (B4)
+        let pending = ctx.shCache.get(script);                            // per-string cache with in-flight promise (B5)
+        if (pending === undefined) {
+          pending = runSh(script, dir, ctx.spawn).then((v) => (v.endsWith('\n') ? v.slice(0, -1) : v));
+          pending.catch(() => ctx.shCache.delete(script));
+          ctx.shCache.set(script, pending);
+        }
+        return pending;
+      } },
+    { when: (r) => isObj(r) && 'secret' in r, handle: async (r, name) => { ctx.secretNames?.add(name); return String((r as { secret: string }).secret); } },
+    { when: (r) => isObj(r) && 'ref' in r, handle: async (r) => {
+        let cur: unknown = out;
+        for (const k of String((r as { ref: string }).ref).replace(/^\./, '').split('.')) cur = (cur as Record<string, unknown> | undefined)?.[k];
+        return cur as VarValue;
+      } },
+    { when: (r) => isObj(r) && 'value' in r, handle: async (r) => (r as { value: VarValue }).value },
+    { when: (r) => typeof r === 'string', handle: async (r, name) => render(r as string, out, { strict: ctx.strictVars, where: `vars.${name}` }) },
+    { when: () => true, handle: async (r) => r as VarValue },
+  ];
   for (const [name, raw] of Object.entries(layered)) {
-    if (Array.isArray(raw)) { out[name] = raw as VarValue; continue; }   // lists are not templated (they live for for:/refs)
-    if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'sh' in raw) {
-      const script = render(String((raw as { sh: string }).sh), out, { strict: ctx.strictVars, where: `vars.${name}` });
-      if (ctx.dry) { out[name] = ''; continue; }                          // fast-compile: dry does not spawn (B4)
-      let pending = ctx.shCache.get(script);
-      if (pending === undefined) {
-        pending = runSh(script, dir, ctx.spawn).then((v) => (v.endsWith('\n') ? v.slice(0, -1) : v));
-        pending.catch(() => ctx.shCache.delete(script));                  // a failure does not cache a result
-        ctx.shCache.set(script, pending);
-      }
-      out[name] = await pending;
-    } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'secret' in raw) {
-      out[name] = String((raw as { secret: string }).secret);
-      ctx.secretNames?.add(name);
-    } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'ref' in raw) {
-      const pathRef = String((raw as { ref: string }).ref).replace(/^\./, '');
-      let cur: unknown = out;
-      for (const k of pathRef.split('.')) cur = (cur as Record<string, unknown> | undefined)?.[k];
-      out[name] = cur as VarValue;
-    } else if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'value' in raw) {
-      out[name] = (raw as { value: VarValue }).value;
-    } else if (typeof raw === 'string') {
-      out[name] = render(raw, out, { strict: ctx.strictVars, where: `vars.${name}` });
-    } else {
-      out[name] = raw as VarValue;
-    }
+    const form = forms.find((f) => f.when(raw));
+    out[name] = await form!.handle(raw, name);
   }
   return out;
 }

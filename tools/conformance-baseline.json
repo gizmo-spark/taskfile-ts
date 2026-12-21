@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-21T18:43:59.553Z",
- "conformance": 87,
+ "generated": "2026-12-21T20:20:42.692Z",
+ "conformance": 86,
  "oracle": "go-task present",
  "results": [
   {
@@ -265,7 +265,7 @@
   {
    "id": "for/matrix",
    "cat": "for",
-   "status": "partial",
+   "status": "fail",
    "note": "cartesian matrices not ported (phase 2)",
    "oracle": "match"
   },

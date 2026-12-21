@@ -55,7 +55,7 @@ rules:
     scope:
       - 'lib/*.ts'
       - 'lib/**/*.ts'
-    pattern: '\bas never\b(?!\s*//)'
+    pattern: '\bas never\b(?!\s*(?:,\s*)?//)'
     exclude:
       - 'test/**'
     severity: warn
@@ -69,6 +69,16 @@ rules:
     pattern: '\bswitch\s*\('
     severity: error
     message: 'interpreter must dispatch via lookup tables (STRATEGIES/handlers), never switch'
+
+  # user rule: no if/else chains — dispatch by structure, single early guards are fine
+  - id: tr-no-else-if
+    type: text_forbidden
+    scope:
+      - 'lib/*.ts'
+      - 'lib/**/*.ts'
+    pattern: '\}\s*else if\s*\{'
+    severity: error
+    message: 'if/else-if chains hide dispatch — use a lookup table or guard clauses (AGENTS rule)'
 
   - id: tr-v4-layout
     type: required_paths

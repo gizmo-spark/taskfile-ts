@@ -84,47 +84,46 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
   for (const k of Object.keys(map)) if (CMD_UNPORTED.has(k)) warnings.push(`cmd with "${k}:" not ported — ignored`);
   checkKeys(map, new Set([...CMD_KEYS, ...CMD_UNPORTED]), path);
   const has = (k: string): boolean => map[k] !== undefined;
-  warnFor(map.for, path);
-  if (has('cmd') && has('task')) throw new SpecError('a cmd cannot have cmd: and task: together', path);
-  if (has('task')) {
-    return {
-      driver: 'task-ref',
-      args: { task: String(map.task), vars: map.vars ?? {} },
-      timeout: parseTimeout(map.timeout),
-      echo: `task: ${String(map.task)}`,
-      silent: Boolean(map.silent),
-      ignoreError: Boolean(map.ignore_error),
-      platforms: map.platforms as string[] | undefined,
-    };
-  }
-  if (has('builtin')) {
-    return {
-      driver: 'builtin',
-      args: { builtin: String(map.builtin), args: (map.args as Record<string, unknown> | undefined) ?? {} },
-      silent: Boolean(map.silent),
-      ignoreError: Boolean(map.ignore_error),
-      for: map.for as { var: string } | undefined,
-      if: map.if as string | undefined,
-      echo: `!${String(map.builtin)}`,
-    };
-  }
-  if (has('cmd')) {
-    const env = map.env ? Object.fromEntries(Object.entries(map.env as Record<string, unknown>).map(([k, v]) => [k, String(v)])) : undefined;
-    return {
-      driver: 'shell',
-      args: { cmd: String(map.cmd) },
-      dir: map.dir as string | undefined,
-      env,
-      silent: Boolean(map.silent),
-      ignoreError: Boolean(map.ignore_error),
-      platforms: map.platforms as string[] | undefined,
-      timeout: parseTimeout(map.timeout),
-      for: map.for as { var: string } | undefined,
-      if: map.if as string | undefined,
-      echo: String(map.echo ?? map.cmd),
-    };
-  }
-  throw new SpecError('cmd without cmd:/task:/builtin:', path);
+  for (const k of Object.keys(map)) if (CMD_UNPORTED.has(k)) warnings.push(`cmd with "${k}:" not ported yet — ignored`);
+  if (has('cmd') && has('task')) throw new SpecError('a cmd cannot have both cmd: and task:', path);
+  const decoders: Array<{ when: boolean; make: () => Step }> = [
+    { when: has('task'), make: () => ({
+        driver: 'task-ref',
+        args: { task: String(map.task), vars: map.vars ?? {} },
+        timeout: parseTimeout(map.timeout),
+        echo: `task: ${String(map.task)}`,
+        silent: Boolean(map.silent),
+        ignoreError: Boolean(map.ignore_error),
+        for: map.for as { var: string } | undefined,
+        if: map.if as string | undefined,
+        platforms: map.platforms as string[] | undefined,
+      }) },
+    { when: has('builtin'), make: () => ({
+        driver: 'builtin',
+        args: { builtin: String(map.builtin), args: (map.args as Record<string, unknown> | undefined) ?? {} },
+        silent: Boolean(map.silent),
+        ignoreError: Boolean(map.ignore_error),
+        for: map.for as { var: string } | undefined,
+        if: map.if as string | undefined,
+        echo: `!${String(map.builtin)}`,
+      }) },
+    { when: has('cmd'), make: () => ({
+        driver: 'shell',
+        args: { cmd: String(map.cmd) },
+        dir: map.dir as string | undefined,
+        env: map.env ? Object.fromEntries(Object.entries(map.env as Record<string, unknown>).map(([k, val]) => [k, String(val)])) : undefined,
+        silent: Boolean(map.silent),
+        ignoreError: Boolean(map.ignore_error),
+        platforms: map.platforms as string[] | undefined,
+        timeout: parseTimeout(map.timeout),
+        for: map.for as { var: string } | undefined,
+        if: map.if as string | undefined,
+        echo: String(map.echo ?? map.cmd),
+      }) },
+  ];
+  const hit = decoders.find((d) => d.when);
+  if (!hit) throw new SpecError('cmd without cmd:/task:/builtin:', path);
+  return hit.make();
 }
 
 /** timeout: number (ms) or Task-style string ("30s", "1m", "500ms") → ms */

@@ -58,6 +58,8 @@ jobs:
           curl -sL https://taskfile.dev/install.sh | sh -s -- -d -b "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: node bin/taskrun --file Taskfile.yml ci-golden
+      - name: conformance check
+        run: node tools/conformance.mjs --check
 
   self-host:
     needs: test

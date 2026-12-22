@@ -13,6 +13,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** the registrable surface (extensions.ts): the task strategy only SEES this API, never fs */
+export type FingerprintApi = {
+  isStale(spec: ChecksumSpec): boolean;
+  pending(spec: ChecksumSpec): string | undefined;
+  persist(spec: ChecksumSpec, value: string): void;
+};
+
 export type ChecksumSpec = { sources: string[]; baseDir: string; task: string };
 
 const md5 = (buf: Buffer | string): string => createHash('md5').update(buf).digest('hex');

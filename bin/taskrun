@@ -99,21 +99,14 @@ async function main() {
     return;
   }
 
-  // output: style — CLI flag beats taskfile key (go-task precedence); writer registry ADR-023
-  let style = flags.output;
-  if (!style) { try { style = (parse(found.text) ?? {})?.output; } catch { /* validate will complain */ } }
-  let flushOut = () => {};
-  const sink = style && style !== 'interleaved'
-    ? (() => { let f = () => {}; const w = m.sinkWithWriter(String(style), makeSink(), (l) => process.stdout.write(l + '\n'), (fn) => { f = fn; }); flushOut = () => f(); return w; })()
-    : makeSink();
+  const out = flags.output ? { output: String(flags.output) } : {};   // engine stage since ADR-023 fix
   const res = await m.run({
-    tokens, file: flags.file, cwd: flags.dir, parseYaml: parse, sink, fs: fsMod,
+    tokens, file: flags.file, cwd: flags.dir, parseYaml: parse, sink: makeSink(), fs: fsMod, ...out,
     dry: Boolean(flags.dry), strictVars: Boolean(flags.strictVars), failfast: Boolean(flags.failfast),
     force: Boolean(flags.force || flags.forceAll), statusOnly: Boolean(flags.status),
     parallel: Boolean(flags.parallel), concurrency: flags.concurrency ? Number(flags.concurrency) : undefined,
     silent: Boolean(flags.silent), silentTasks: flags.silentTask ? [flags.silentTask] : [], exitCodePassthrough: Boolean(flags.exitCode),
   });
-  flushOut();
   for (const w of m.takeWarnings()) console.error(`taskrun ⚠ ${w}`);
   for (const outcome of res.report.outcomes.values()) {
     if (outcome.status === 'failed' && !flags.json) console.error(`taskrun ✘ ${outcome.name}: ${outcome.error?.message ?? 'failure'}`);

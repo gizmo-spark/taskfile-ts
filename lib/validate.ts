@@ -8,8 +8,8 @@ import { SpecError } from './errors.ts';
 import type { Dep, RawCmd, RawDep, RawTask, RunMode, Step, Task, Taskfile, VarValue } from './types.ts';
 
 // Sources: research/taskfile-schema.json (taskfile.dev/schema.json) + behavior verified in go-task-src.
-const TASKFILE_KEYS = new Set(['version', 'vars', 'env', 'run', 'tasks', 'includes', 'dotenv', 'default', 'silent', 'shell']);
-const TASKFILE_UNPORTED = new Set(['output', 'method', 'use_gitignore', 'set', 'shopt', 'interval', 'defer', 'profile']);
+const TASKFILE_KEYS = new Set(['version', 'vars', 'env', 'run', 'tasks', 'includes', 'dotenv', 'default', 'silent', 'shell', 'output']);
+const TASKFILE_UNPORTED = new Set(['method', 'use_gitignore', 'set', 'shopt', 'interval', 'defer', 'profile']);
 const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'env', 'dir', 'silent', 'run', 'platforms', 'if', 'aliases', 'ignore_error', 'timeout', 'preconditions', 'requires', 'failfast', 'status', 'sources', 'generates']);
 // known from the schema but not yet ported: they are WARNED and ignored (the rest of the task runs)
 const TASK_UNPORTED = new Set(['interactive', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch']);
@@ -220,6 +220,7 @@ export function validate(raw: unknown, opts: { path?: string } = {}): Taskfile {
     run: tf.run,
     dotenv: tf.dotenv as string[] | undefined,
     shell: tf.shell as 'bash' | 'tssh' | undefined,
+    output: typeof tf.output === 'string' ? tf.output : undefined,
     silent: tf.silent as boolean | undefined,
     tasks,
   };

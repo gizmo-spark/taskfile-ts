@@ -8,6 +8,7 @@
 import { buildTaskPlan } from './nodes.ts';
 import { defaultSpawn } from '../drivers.ts';
 import type { Node } from './nodes.ts';
+import { DEFAULT_FINGERPRINT } from '../extensions.ts';
 import { STRATEGIES, nodeLabel, type Cmd, type Ev, type Frame, type NodeResult, type Svc } from './strategies.ts';
 import type { CompileCtx } from '../compile.ts';
 import type { Dep, DriverCtx, RunReport, Sink, SpawnFn, StepResult, Taskfile, TaskOutcome, VarValue } from '../types.ts';
@@ -22,7 +23,7 @@ export type FramesOpts = {
   dry?: boolean;
   strictVars?: boolean;
   failfast?: boolean;
-  force?: boolean; statusOnly?: boolean;
+  force?: boolean; statusOnly?: boolean; fingerprint?: import('../fingerprint.ts').FingerprintApi;
   targetParallel?: boolean;
   concurrency?: number;
   maxCallsPerName?: number;
@@ -136,7 +137,7 @@ class Engine {
     if (parent) this.forwardChildDone(f, parent);
     // A2: deadline of the FRAME — task.timeout is armed here; deps arm it in join()
     if (node.kind === 'task' && node.timeout) this.arm(f.id, node.timeout);
-    this.push(() => this.applyCmds(f, STRATEGIES[f.node.kind].start(f, this.svc())));
+    this.push(() => this.applyCmds(f, this.strategies[f.node.kind]!.start(f, this.svc())));
     return f;
   }
 
@@ -168,7 +169,7 @@ class Engine {
     this.linkWait(parent.id, child.id);   // parent becomes a waiter of the child
   }
 
-  private svc(): Svc { return { dry: Boolean(this.opts.dry), platform: this.opts.platform, failfast: Boolean(this.opts.failfast), force: Boolean(this.opts.force), statusOnly: Boolean(this.opts.statusOnly) }; }
+  private svc(): Svc { return { dry: Boolean(this.opts.dry), platform: this.opts.platform, failfast: Boolean(this.opts.failfast), force: Boolean(this.opts.force), statusOnly: Boolean(this.opts.statusOnly), fingerprint: this.opts.fingerprint ?? DEFAULT_FINGERPRINT }; }
 
   private push(job: () => Promise<void> | void): void {
     this.queue.push(job);
@@ -200,7 +201,7 @@ class Engine {
 
   private event(f: Frame, ev: Ev): void {
     if (!this.frames.has(f.id)) return;
-    this.push(() => this.applyCmds(f, STRATEGIES[f.node.kind].event(f, ev, this.svc())));
+    this.push(() => this.applyCmds(f, this.strategies[f.node.kind]!.event(f, ev, this.svc())));
   }
 
   // ── core primitives ────────────────────────────────────────────────────────

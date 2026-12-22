@@ -15,24 +15,24 @@ export type Writer = {
   flush(): void;
 };
 
-/** a writer factory receives the stdout emitter (CLI: process.stdout; tests: a collector) */
-export type WriterFactory = (emit: (line: string) => void) => Writer;
+/** factory receives the final emitter: (formatted line, owning task) — CLI stdout or the sink */
+export type WriterFactory = (emit: (line: string, task: string) => void) => Writer;
 
 export const WRITERS: Record<string, WriterFactory> = {
-  interleaved: (emit) => ({ write: (l) => emit(l.text), flush: () => {} }),
-  prefixed: (emit) => ({ write: (l) => emit(`[${l.task}] ${l.text}`), flush: () => {} }),
+  interleaved: (emit) => ({ write: (l) => emit(l.text, l.task), flush: () => {} }),
+  prefixed: (emit) => ({ write: (l) => emit(`[${l.task}] ${l.text}`, l.task), flush: () => {} }),
   group: (emit) => {
     const blocks = new Map<string, string[]>();
     return {
       write: (l) => { const b = blocks.get(l.task) ?? []; b.push(l.text); blocks.set(l.task, b); },
-      flush: () => { for (const b of blocks.values()) for (const t of b) emit(t); blocks.clear(); },
+      flush: () => { for (const [task, b] of blocks) for (const t of b) emit(t, task); blocks.clear(); },
     };
   },
 };
 
 /** wrap a legacy Sink: 'out' lines route through the writer, 'err' stays with the base sink */
-export function sinkWithWriter(style: string, base: Sink, emit: (line: string) => void, flushes?: (f: () => void) => void): Sink {
-  const w = (WRITERS[style] ?? WRITERS['interleaved']!)(emit);
+export function sinkWithWriter(style: string, base: Sink, registry: Record<string, WriterFactory> = WRITERS, flushes?: (f: () => void) => void): Sink {
+  const w = (registry[style] ?? registry['interleaved']!)((line, task) => base.line(task, 'out', line));
   flushes?.(() => w.flush());
   return { line: (task, stream, text) => stream === 'out' ? w.write({ task, text }) : base.line(task, stream, text) };
 }

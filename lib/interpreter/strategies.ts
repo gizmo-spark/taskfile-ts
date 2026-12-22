@@ -4,7 +4,7 @@
  * they return Cmds from the closed set; the core applies leases, dedup, cancellation and timings.
  */
 import { renderStepCompiled } from '../compile.ts';
-import { isStale, pendingChecksum, writeStoredChecksum } from '../fingerprint.ts';
+import type { FingerprintApi } from '../fingerprint.ts';
 import type { StepResult } from '../types.ts';
 import type { CompiledStep } from '../compiled.ts';
 import type { GuardTest, Node } from './nodes.ts';
@@ -43,7 +43,7 @@ export type Cmd =
   | { op: 'echo'; text: string; force?: boolean }
   | { op: 'finish'; result: NodeResult };
 
-export type Svc = { dry: boolean; platform: string; failfast: boolean; force: boolean; statusOnly: boolean };
+export type Svc = { dry: boolean; platform: string; failfast: boolean; force: boolean; statusOnly: boolean; fingerprint: FingerprintApi };
 
 const done = (): NodeResult => ({ status: 'done', exitCode: 0 });
 const failed = (kind: NodeResult['kind'], exitCode: number, message: string): NodeResult => ({ status: 'failed', kind, exitCode, message });
@@ -284,7 +284,7 @@ const taskStrategy = {
     if (!spec) return svc.statusOnly ? outOfDate() : this.body(f);
     if (svc.force) return this.body(f);
     if (spec.mode === 'checksum') {
-      const stale = isStale({ sources: spec.sources, baseDir: spec.baseDir, task: node.name });
+      const stale = svc.fingerprint.isStale({ sources: spec.sources, baseDir: spec.baseDir, task: node.name });
       return svc.statusOnly ? (stale ? outOfDate() : this.upToDate(f)) : (stale ? this.body(f) : this.upToDate(f));
     }
     f.state.phase = 'status';
@@ -307,8 +307,9 @@ const taskStrategy = {
     // fingerprint engine: persist the checksum only after a clean close (never in dry)
     const sp = f.node.kind === 'task' ? f.node.status : undefined;
     if (sp?.mode === 'checksum' && final.status === 'done' && f.node.kind === 'task' && !_svc.dry) {
-      const cur = pendingChecksum({ sources: sp.sources, baseDir: sp.baseDir, task: f.node.name });
-      if (cur) writeStoredChecksum({ sources: sp.sources, baseDir: sp.baseDir, task: f.node.name }, cur);
+      const fp = _svc.fingerprint; const key = { sources: sp.sources, baseDir: sp.baseDir, task: f.node.name };
+      const cur = fp.pending(key);
+      if (cur) fp.persist(key, cur);
     }
     // 3.54 oracle: EXIT_CODE = the code the task is closing with (0 when it succeeded)
     f.state.ec = final.status === 'failed' ? final.exitCode : 0;

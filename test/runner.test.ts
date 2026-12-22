@@ -214,30 +214,69 @@ test('force/statusOnly: los flags CLI montan sobre el fingerprint (item 7)', asy
   assert.ok(re.exitCode === 0 && e.lines.some((l) => /up to date/.test(l)), 'tras force, vuelve a estar fresh');
 });
 
-test('writers: prefixed / group via sinkWithWriter (registro ADR-023, sonda 3.54)', async () => {
+test('writers: prefixed / group via the registry (sonda 3.54)', async () => {
   const { WRITERS, sinkWithWriter } = await import('../lib/writers.ts');
-  const out: string[] = [];
-  const base = { line: () => {} };
-  const p = sinkWithWriter('prefixed', base, (l) => out.push(l));
-  p.line('build', 'out', 'hola');
-  assert.deepEqual(out, ['[build] hola']);
+  const out: Array<[string, string]> = [];
+  const base = { line: (task: string, _s: string, text: string) => { out.push([task, text]); } };
+  sinkWithWriter('prefixed', base, WRITERS).line('build', 'out', 'hola');
+  assert.deepEqual(out, [['build', '[build] hola']]);
   const g: string[] = [];
   let flush = () => {};
-  const gw = sinkWithWriter('group', base, (l) => g.push(l), (f) => { flush = f; });
+  const gw = sinkWithWriter('group', { line: (_t: string, _s: string, text: string) => { g.push(text); } }, WRITERS, (f) => { flush = f; });
   gw.line('a', 'out', 'a1'); gw.line('b', 'out', 'b1'); gw.line('a', 'out', 'a2');
   assert.deepEqual(g, [], 'group buffers until flush');
   flush();
   assert.deepEqual(g, ['a1', 'a2', 'b1'], 'blocks per task, first-seen order');
-  assert.ok('interleaved' in WRITERS && 'prefixed' in WRITERS && 'group' in WRITERS);
 });
 
 test('extensions.writers: un writer nuevo se REGISTRA sin editar el core (IoC)', async () => {
   const { createExtensions } = await import('../lib/extensions.ts');
-  const ext = createExtensions({ writers: { shouty: (emit) => ({ write: (l) => emit(l.text.toUpperCase()), flush: () => {} }) } });
+  const ext = createExtensions({ writers: { shouty: (emit) => ({ write: (l) => emit(l.text.toUpperCase(), l.task), flush: () => {} }) } });
   assert.ok(ext.writers.shouty && ext.writers.prefixed, 'defaults intactos + custom');
   const got: string[] = [];
-  ext.writers.shouty((l) => got.push(l)).write({ task: 't', text: 'ding' });
+  ext.writers.shouty((line) => { got.push(line); }).write({ task: 't', text: 'ding' });
   assert.deepEqual(got, ['DING']);
+});
+
+test('IoC strategies: una estrategia custom REGISTRADA despacha de verdad (fix auditoría)', async () => {
+  const { spawn, state } = makeSpawn(() => undefined);
+  const { sink } = quietSink();
+  const res = await run({
+    taskfile: tf({ a: { cmds: ['echo real'] } }),
+    tokens: ['a'], sink, spawn,
+    extensions: { strategies: { effect: { start: () => [{ op: 'finish', result: { status: 'done', exitCode: 0 } }], event: () => [] } } },
+  });
+  assert.equal(res.exitCode, 0);
+  assert.deepEqual(state.calls, [], 'la estrategia inyectada reemplazó a la del core (antes: wiring muerto)');
+});
+
+test('IoC fingerprint: una API in-memory registrada reemplaza al disco', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-fpio-'));
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { b: { sources: ['s.txt'], cmds: ['echo gen'] } } }));
+  fs.writeFileSync(path.join(d, 's.txt'), 'v\n');
+  const Y = { parseYaml: (t: string) => JSON.parse(t) };
+  const memo = new Map<string, string>();
+  const fingerprint = {
+    isStale: (sp: { task: string }) => !memo.has(sp.task),
+    pending: (sp: { task: string }) => sp.task + '@1',
+    persist: (sp: { task: string }, v: string) => { memo.set(sp.task, v); },
+  };
+  const a = quietSink(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['b'], sink: a.sink, extensions: { fingerprint }, ...Y });
+  assert.ok(a.lines.some((l) => /gen/.test(l)));
+  const b2 = quietSink(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['b'], sink: b2.sink, extensions: { fingerprint }, ...Y });
+  assert.ok(b2.lines.some((l) => /up to date/.test(l)), 'fresh por la MEMORIA, no por el disco');
+  assert.ok(!fs.existsSync(path.join(d, '.task')), 'el disco no se tocó: manda lo registrado');
+});
+
+test('IoC writers vía run: output: grouped llega por ext.writers al sink del caller', async () => {
+  const { spawn } = makeSpawn(scriptBehavior);
+  const lines: string[] = [];
+  const sink = { line: (_t: string, st: string, text: string) => { if (st === 'out') lines.push(text); } };
+  await run({
+    taskfile: tf({ a: { cmds: ['echo uno', 'echo dos'] } }), tokens: ['a'], sink, spawn, output: 'shouty',
+    extensions: { writers: { shouty: (emit) => ({ write: (l) => emit(l.text.toUpperCase(), l.task), flush: () => {} }) } },
+  });
+  assert.deepEqual(lines, ['UNO', 'DOS']);
 });
 
 test('cmd run: always/when_changed — accepted; task fingerprint dominates (3.54 probe)', async () => {

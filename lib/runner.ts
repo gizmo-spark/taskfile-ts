@@ -4,6 +4,7 @@
  */
 import { createDriverRegistry } from './drivers.ts';
 import { createExtensions } from './extensions.ts';
+import { sinkWithWriter } from './writers.ts';
 import { assertNoStaticCycles, buildGraph } from './graph.ts';
 import { runFrames } from './interpreter/loop.ts';
 import { findTaskfile } from './find.ts';
@@ -52,6 +53,7 @@ export type RunOptions = {
   builtins?: BuiltinTable;                // alias of extensions.builtins
   extensions?: Partial<import('./extensions.ts').Extensions>;  // ADR-023: register without editing core                // extension: own builtins table
   dry?: boolean;
+  output?: string;                    // --output: beats taskfile output:; resolved against ext.writers
   force?: boolean;                      // --force/--force-all: corre aunque el fingerprint diga fresh
   statusOnly?: boolean;                 // --status: informa frescura sin ejecutar (exit 0 fresh / 1 stale)
   strictVars?: boolean;
@@ -96,6 +98,13 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   }
 
   const ext = createExtensions(opts.extensions);
+  // ADR-023 pipeline stage: the OUTPUT style lives in the engine now (ext.writers registry),
+  // applied to whatever sink the caller provided; 'interleaved' (ADR-018 default) is a no-op.
+  const style = String(opts.output ?? taskfile.output ?? 'interleaved');
+  let flushSink = () => {};
+  const sink = ext.writers[style] && style !== 'interleaved'
+    ? sinkWithWriter(style, opts.sink, ext.writers, (fn) => { flushSink = fn; })
+    : opts.sink;
   let shell = ext.drivers.shell;
   if (taskfile.shell === 'tssh') {
     const { createTsshDriver } = await import('./drivers/tssh.ts');
@@ -111,7 +120,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   const rootDir = usedFile ? (usedFile.slice(0, usedFile.lastIndexOf('/')) || '/') : (opts.cwd ?? process.cwd());
   const framesOpts = {
     platform: opts.platform ?? `${process.platform}/${process.arch}`,
-    sink: opts.sink,
+    sink,
     rootDir,
     registry,
     specialsBase: {
@@ -138,7 +147,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     fs: opts.fs,
   };
 
-  const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks, strategies: ext.strategies, varForms: ext.varForms() });
+  const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks, strategies: ext.strategies, varForms: ext.varForms(), fingerprint: ext.fingerprint });
+  flushSink();
   let exitCode = 0;
   for (const outcome of report.invocations ?? report.outcomes.values()) {   // B6: invocation order
     if (outcome.status === 'failed') {

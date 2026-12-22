@@ -4,11 +4,12 @@ import { validate, takeWarnings } from '../lib/validate.ts';
 import { run } from '../lib/runner.ts';
 import { makeSpawn, scriptBehavior, collectSink } from './harness.ts';
 
-test('schema: official JSON-schema root keys (output/method/interval → warn, not error)', () => {
-  const tf = validate({ version: '3', output: 'interleaved', interval: '5s', tasks: {} });
+test('schema: official JSON-schema root keys (method/interval → warn, not error; output PORTED)', () => {
+  const tf = validate({ version: '3', output: 'prefixed', interval: '5s', tasks: {} });
   assert.ok(tf);
   const w = takeWarnings().join(' ');
-  assert.match(w, /output/);
+  assert.doesNotMatch(w, /output/);
+  assert.equal(tf.output, 'prefixed', 'output: now reaches the Taskfile (engine writer stage)');
   assert.match(w, /interval/);
 });
 

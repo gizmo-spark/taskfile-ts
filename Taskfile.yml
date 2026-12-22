@@ -13,6 +13,7 @@ tasks:
       - task: unit
       - task: selfhost
       - task: typecheck
+      - task: no-host-refs
       - task: golden
       - task: conformance
       - task: e2e
@@ -38,6 +39,17 @@ tasks:
         else
           echo "WARN: typescript devDep not installed (npm i) — typecheck skipped"
         fi
+
+  no-host-refs:
+    desc: privacy gate — this public repo must never mention work/host names (TODO, code, docs)
+    cmds:
+      - |
+        if grep -rniE "[p]irani" --include="*.ts" --include="*.md" --include="*.yml" --include="*.yaml" --include="*.mjs" . 2>/dev/null | grep -v node_modules | grep -qv "^$"; then
+          grep -rniE "[p]irani" --include="*.ts" --include="*.md" --include="*.yml" --include="*.yaml" --include="*.mjs" . | grep -v node_modules | head -3
+          echo "FAIL: host references found in the public repo" ; exit 1
+        fi
+        git log --format='%s%b' | grep -qiE "[p]irani" && { echo "FAIL: host names in commit messages"; exit 1; } || true
+        echo "no-host-refs: clean"
 
   e2e:
     desc: self-hosted e2e suite (this same Taskfile family in e2e/)

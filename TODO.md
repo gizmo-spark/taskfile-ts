@@ -9,7 +9,7 @@
 | 4 | output: prefixed/group (WrapWriter ⚙️) | registry of writers: sink built from ext.writers[style] | extensions.ts (+writers), lib/writers.ts (new) |
 | 5 | ✅ DONE 2026-12-21: defer + EXIT_CODE fiel al oraculo (sentinel, LIFO, ec=0 al triunfar); conformance 90→92% | — | — |
 | 6 | prompt: / interactive | new driver `prompt` in ext.drivers (drivers ARE the registry) | extensions.ts + builtins |
-| 7 | --force/--force-all, --status | flags → opts passed to fingerprinters registry | runner.ts + bin |
+| 7 | ✅ DONE 2026-12-21: --status (exit informativo 0/1, probe oráculo) y --force sobre el fingerprint | cli 54 casos, 94% | — |
 | 8 | e2e plugin (capture:🖥 / outputs⚙️) | FIRST real external consumer of the manifest: http/assert builtins, batches strategy | separate plugin project (ADR-011 rule of three) |
 | 9 | dotenv per-task + propagation | var form exists; envChain merge missing | nodes.ts (2 lines) |
 | 10 | ts-sh: globs, pipeline streaming, $() | own repo; driver interface unchanged | deps/ts-sh |

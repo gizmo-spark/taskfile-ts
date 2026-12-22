@@ -19,3 +19,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Attribution / provenance: this is an independent TypeScript reimplementation of the Taskfile v3
+engine. No source code from go-task/task (MIT, Copyright (c) 2017 Andrey Nering and contributors)
+was copied; its documented behaviour and the public schema were used as the specification, and
+its released binary is used as the test oracle (see tools/conformance.mjs, research/).

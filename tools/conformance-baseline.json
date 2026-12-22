@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-22T01:48:56.150Z",
- "conformance": 95,
+ "generated": "2026-12-22T04:02:43.442Z",
+ "conformance": 96,
  "oracle": "go-task present",
  "results": [
   {
@@ -57,6 +57,13 @@
    "cat": "root",
    "status": "pass",
    "note": "alias→ns:default + ns:t work; excludes/flatten/dir per include missing",
+   "oracle": "match"
+  },
+  {
+   "id": "root/includes-dir",
+   "cat": "root",
+   "status": "pass",
+   "note": "",
    "oracle": "match"
   },
   {

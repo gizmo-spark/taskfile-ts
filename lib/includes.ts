@@ -65,9 +65,16 @@ export function expandIncludes(raw: RawObj, opts: IncludeOpts, baseDir: string):
     const child = expandIncludes(childRaw, { ...opts, seen }, path.dirname(full));
     const childTasks = (child.tasks as RawObj | undefined) ?? {};
 
+    // include dir: (go-task parity) — base for EVERY included task; a task's own dir:
+    // composes on top of it (resolveDir passes absolute paths through)
+    const includeDir = entry.dir ? (path.isAbsolute(String(entry.dir)) ? String(entry.dir) : path.resolve(baseDir, String(entry.dir))) : undefined;
     for (const [name, taskRaw] of Object.entries(childTasks)) {
       const flat = name.includes(':') ? name : `${ns}:${name}`;   // nested includes: parent ns already rewritten
       const task = (taskRaw && typeof taskRaw === 'object' && !Array.isArray(taskRaw)) ? structuredClone(taskRaw) as RawObj : taskRaw;
+      if (includeDir && task && typeof task === 'object' && !Array.isArray(task)) {
+        const own = (task as RawObj).dir ? String((task as RawObj).dir) : undefined;
+        (task as RawObj).dir = own ? (own.startsWith('/') ? own : `${includeDir}/${own}`) : includeDir;
+      }
       if (task && typeof task === 'object' && !Array.isArray(task)) rewriteRefs(task as RawObj, ns);
       if (out.tasks[flat]) throw new SpecError(`task "${flat}" collision between includes`, `includes.${ns}`);
       out.tasks[flat] = task;

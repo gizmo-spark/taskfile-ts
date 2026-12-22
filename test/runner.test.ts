@@ -294,6 +294,23 @@ test('cmd run: always/when_changed — accepted; task fingerprint dominates (3.5
   await assert.rejects(run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: c.sink, ...Y }), /run: invalid/);
 });
 
+test('includes: dir: cambia el cwd base de las tareas incluidas (go-task parity)', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-incdir-'));
+  fs.mkdirSync(path.join(d, 'mod'));
+  fs.writeFileSync(path.join(d, 'mod', 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { build: { cmds: ['make'] }, withdir: { dir: 'sub', cmds: ['ls'] } } }));
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', includes: { m: { taskfile: 'mod/Taskfile.yml', dir: 'mod/out' } }, tasks: {} }));
+  const cwds: string[] = [];
+  const spawn = ((file: string, args: string[], opts: { cwd: string }) => {
+    cwds.push(opts.cwd);
+    return { done: Promise.resolve({ code: 0, signal: null }), kill: () => {} };
+  }) as never;
+  const { sink } = quietSink();
+  const res = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['m:build', 'm:withdir'], sink, spawn, parseYaml: (t) => JSON.parse(t) });
+  assert.equal(res.exitCode, 0);
+  assert.equal(cwds[0], path.join(d, 'mod/out'), 'include dir: = base para cmds del incluido');
+  assert.equal(cwds[1], path.join(d, 'mod/out/sub'), 'task dir: propio se compone sobre el del include');
+});
+
 test('defer: LIFO, after failure, errors ignored — EXIT_CODE carries the real code (3.54 oracle)', async () => {
   const { spawn, state } = makeSpawn((s) => (s === 'boom' ? { code: 3 } : undefined));
   const { sink } = quietSink();

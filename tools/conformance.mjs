@@ -72,6 +72,12 @@ includes:
     taskfile: ./sub.yml
     aliases: [ss]
 tasks: {}`, args: ['ss:t'] },
+  { id: 'root/includes-dir', cat: 'root', exit: 0, out: ['in-include-dir'], setup: (d) => { fs.mkdirSync(path.join(d, 'inc'), { recursive: true }); fs.writeFileSync(path.join(d, 'inc', 'datos.txt'), 'in-include-dir'); fs.writeFileSync(path.join(d, 'inc', 'Taskfile.yml'), "version: '3'\ntasks:\n  cat:\n    cmds: [cat datos.txt]\n"); }, yaml: `version: '3'
+includes:
+  m:
+    taskfile: ./inc/Taskfile.yml
+    dir: ./inc
+tasks: {}`, args: ['m:cat'] },
   { id: 'root/output', cat: 'root', exit: 0, out: ['[one] a1', '[one] a2', '[two] b1'], yaml: `version: '3'
 output: prefixed
 tasks:

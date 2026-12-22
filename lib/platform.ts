@@ -11,6 +11,9 @@ export type ProcEnv = Record<string, string | undefined>;
 
 export type Runtime = 'node' | 'bun' | 'unknown';
 
+/** detectRuntime: public seam of this layer (see module header for the why) */
+
+/** detectRuntime: public seam of this layer (see module header for the why) */
 export function detectRuntime(): Runtime {
   const v = globalThis as { Bun?: unknown; process?: { versions?: { node?: string } } };
   if (v.Bun) return 'bun';
@@ -22,3 +25,4 @@ export function runtimeVersion(): string {
   const p = (globalThis as { process?: { version?: string } }).process;
   return `${detectRuntime()} ${p?.version ?? '?'}`;
 }
+

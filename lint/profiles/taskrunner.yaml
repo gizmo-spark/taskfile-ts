@@ -15,3 +15,6 @@ rules:
   - tr-no-else-if
   - tr-visitor-io-fence
   - tr-live-registry-dispatch
+  - tr-comments-english
+  - tr-block-separation
+  - tr-semantic-export-doc

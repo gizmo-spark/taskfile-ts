@@ -4,6 +4,7 @@ import path from 'node:path';
 
 export type Found = { path: string; text: string };
 
+/** upward search for Taskfile.yml/.yaml, go-task precedence order */
 export function findTaskfile(explicit?: string, cwd: string = process.cwd()): Found | null {
   if (explicit) {
     const full = path.resolve(cwd, explicit);
@@ -21,3 +22,4 @@ export function findTaskfile(explicit?: string, cwd: string = process.cwd()): Fo
     dir = parent;
   }
 }
+

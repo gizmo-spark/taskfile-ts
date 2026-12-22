@@ -42,10 +42,12 @@ function hasMagic(g: string): boolean { return /[*?[\]]/.test(g); }
 
 const storePath = (spec: ChecksumSpec): string => path.join(spec.baseDir, '.task', 'checksum', spec.task);
 
+/** stored fingerprint of a task, or undefined when it never ran */
 export function readStoredChecksum(spec: ChecksumSpec): string | undefined {
   try { return fs.readFileSync(storePath(spec), 'utf8').trim() || undefined; } catch { return undefined; }
 }
 
+/** persist fingerprint under .task/checksum/ (go-task path, our algorithm) */
 export function writeStoredChecksum(spec: ChecksumSpec, value: string): void {
   const p = storePath(spec);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -63,3 +65,4 @@ export function isStale(spec: ChecksumSpec): boolean {
 export function pendingChecksum(spec: ChecksumSpec): string | undefined {
   return contentFingerprint(spec);
 }
+

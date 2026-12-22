@@ -1,12 +1,16 @@
 /** minimally faithful dotenv (phase 2 of the roadmap): KEY=VALUE, optional export, quotes, comments, ~/$HOME. */
 import { existsSync, readFileSync } from 'node:fs';
 
+/** expandHome: public seam of this layer (see module header for the why) */
+
+/** expandHome: public seam of this layer (see module header for the why) */
 export function expandHome(p: string): string {
   if (p === '~' || p.startsWith('~/')) return `${process.env['HOME'] ?? ''}${p.slice(1)}`;
   if (p.startsWith('$HOME/')) return `${process.env['HOME'] ?? ''}${p.slice(5)}`;
   return p;
 }
 
+/** minimal .env reader: export prefix, quotes, # comments (feeds the child ENV) */
 export function parseDotenv(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const rawLine of text.split('\n')) {
@@ -33,3 +37,4 @@ export function loadDotenv(paths: string[]): Record<string, string> {
   }
   return out;
 }
+

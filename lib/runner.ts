@@ -70,6 +70,7 @@ export type RunOptions = {
 
 export type RunResult = { report: RunReport; exitCode: number; taskfile: Taskfile; usedFile?: string };
 
+/** engine entrypoint: load→validate→compile→loop→report; every effect enters via opts (DI) */
 export async function run(opts: RunOptions): Promise<RunResult> {
   let taskfile = opts.taskfile;
   let usedFile: string | undefined;
@@ -158,3 +159,4 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   }
   return { report, exitCode, taskfile, usedFile };
 }
+

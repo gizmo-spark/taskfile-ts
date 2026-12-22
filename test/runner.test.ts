@@ -207,7 +207,7 @@ test('force/statusOnly: los flags CLI montan sobre el fingerprint (item 7)', asy
   fs.writeFileSync(path.join(d, 'src.txt'), 'v2\n');
   const c = mk(); const rc = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: c.sink, statusOnly: true, ...Y });
   assert.equal(rc.exitCode, 1, 'stale ⇒ --status exit 1');
-  // --force: corre aunque esté fresh y re-persiste
+  // --force: runs even when fresh, re-persists the checksum
   const dd = mk(); const rd = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: dd.sink, force: true, ...Y });
   assert.equal(rd.exitCode, 0);
   const e = mk(); const re = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: e.sink, ...Y });
@@ -232,7 +232,7 @@ test('writers: prefixed / group via the registry (sonda 3.54)', async () => {
 test('extensions.writers: un writer nuevo se REGISTRA sin editar el core (IoC)', async () => {
   const { createExtensions } = await import('../lib/extensions.ts');
   const ext = createExtensions({ writers: { shouty: (emit) => ({ write: (l) => emit(l.text.toUpperCase(), l.task), flush: () => {} }) } });
-  assert.ok(ext.writers.shouty && ext.writers.prefixed, 'defaults intactos + custom');
+  assert.ok(ext.writers.shouty && ext.writers.prefixed, 'defaults intact + custom');
   const got: string[] = [];
   ext.writers.shouty((line) => { got.push(line); }).write({ task: 't', text: 'ding' });
   assert.deepEqual(got, ['DING']);
@@ -247,7 +247,7 @@ test('IoC strategies: una estrategia custom REGISTRADA despacha de verdad (fix a
     extensions: { strategies: { effect: { start: () => [{ op: 'finish', result: { status: 'done', exitCode: 0 } }], event: () => [] } } },
   });
   assert.equal(res.exitCode, 0);
-  assert.deepEqual(state.calls, [], 'la estrategia inyectada reemplazó a la del core (antes: wiring muerto)');
+  assert.deepEqual(state.calls, [], 'injected strategy replaced the core one (before this fix: dead wiring)');
 });
 
 test('IoC fingerprint: una API in-memory registrada reemplaza al disco', async () => {
@@ -264,8 +264,8 @@ test('IoC fingerprint: una API in-memory registrada reemplaza al disco', async (
   const a = quietSink(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['b'], sink: a.sink, extensions: { fingerprint }, ...Y });
   assert.ok(a.lines.some((l) => /gen/.test(l)));
   const b2 = quietSink(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['b'], sink: b2.sink, extensions: { fingerprint }, ...Y });
-  assert.ok(b2.lines.some((l) => /up to date/.test(l)), 'fresh por la MEMORIA, no por el disco');
-  assert.ok(!fs.existsSync(path.join(d, '.task')), 'el disco no se tocó: manda lo registrado');
+  assert.ok(b2.lines.some((l) => /up to date/.test(l)), 'fresh via MEMORY, not disk');
+  assert.ok(!fs.existsSync(path.join(d, '.task')), 'disk never touched: the registration wins');
 });
 
 test('IoC writers vía run: output: grouped llega por ext.writers al sink del caller', async () => {
@@ -287,8 +287,8 @@ test('cmd run: always/when_changed — accepted; task fingerprint dominates (3.5
   const a = quietSink(); const ra = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: a.sink, ...Y });
   assert.equal(ra.exitCode, 0);
   const b = quietSink(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: b.sink, ...Y });
-  assert.ok(b.lines.some((l) => /up to date/.test(l)), 'fresh ⇒ TODO se salta, incluso con run: always (medido)');
-  // run: inválido = SpecError
+  assert.ok(b.lines.some((l) => /up to date/.test(l)), 'fresh ⇒ the WHOLE task is skipped, even with run: always (measured)');
+  // run: invalid value = SpecError
   fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { x: { cmds: [{ cmd: 'echo a', run: 'cuando-queria' }] } } }));
   const c = quietSink();
   await assert.rejects(run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: c.sink, ...Y }), /run: invalid/);

@@ -36,3 +36,4 @@ export function sinkWithWriter(style: string, base: Sink, registry: Record<strin
   flushes?.(() => w.flush());
   return { line: (task, stream, text) => stream === 'out' ? w.write({ task, text }) : base.line(task, stream, text) };
 }
+

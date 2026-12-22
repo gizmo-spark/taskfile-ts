@@ -373,6 +373,7 @@ function toOutcome(frame: Frame, r: NodeResult): TaskOutcome {
   };
 }
 
+/** drive the frame loop over target plans until settle/abort (the scheduler core) */
 export function runFrames(targets: Dep[], opts: FramesOpts): Promise<RunReport> {
   return new Engine(targets, opts).run();
 }

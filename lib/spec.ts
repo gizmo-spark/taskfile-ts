@@ -11,6 +11,7 @@ import path from 'node:path';
 
 export type YamlParse = (text: string) => unknown;
 
+/** parse+validate a Taskfile text with an injected yaml parser (host brings yaml) */
 export function loadFromText(text: string, parseYaml: YamlParse, pathHint = '<inline>', locate?: LocateFn): Taskfile {
   let raw: unknown;
   try {
@@ -35,3 +36,4 @@ export function loadFromText(text: string, parseYaml: YamlParse, pathHint = '<in
     throw e;
   }
 }
+

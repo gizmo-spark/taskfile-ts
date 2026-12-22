@@ -126,3 +126,24 @@ rules:
     pattern: 'STRATEGIES\['
     severity: error
     message: 'loop must dispatch via this.strategies (the injected registry), never the module constant'
+
+  # hygiene trio (house-lint proven 2026-12-21): English comments / semantic doc above exports /
+  # blank line after top-level blocks. Whole-file 'gm' regex — verified against this engine by canary.
+  - id: tr-comments-english
+    type: text_forbidden
+    scope: ['lib/*.ts', 'lib/**/*.ts', 'test/*.ts', 'test/**/*.ts']
+    pattern: '(?://|\*)[^\n]*[áéíóúüñÁÉÍÓÚÜÑ¿¡]'
+    severity: error
+    message: 'comments must be in English (AGENTS): accented Spanish found'
+  - id: tr-block-separation
+    type: text_forbidden
+    scope: ['lib/*.ts', 'lib/**/*.ts']
+    pattern: '\n\}\n(?! *\n)(?! *\})(?! *//)(?! */\*)'
+    severity: warn
+    message: 'blank line expected after a top-level closing brace'
+  - id: tr-semantic-export-doc
+    type: text_forbidden
+    scope: ['lib/*.ts', 'lib/**/*.ts']
+    pattern: '\n(?! *//)(?! */\*)(?! *\*/)[^\n]*\n(?=export (?:async )?function )'
+    severity: warn
+    message: 'exported function without a semantic comment above (what/why)'

@@ -22,6 +22,9 @@ type PromisesLike = {
   utimes(p: string, a: unknown, b: unknown): Promise<unknown>;
 };
 
+/** createTsshDriver: public seam of this layer (see module header for the why) */
+
+/** createTsshDriver: public seam of this layer (see module header for the why) */
 export async function createTsshDriver(): Promise<Driver> {
   const { createShell, nodeFsApi } = await import('../../deps/ts-sh/lib/index.ts');
   return {
@@ -68,3 +71,4 @@ export async function createTsshDriver(): Promise<Driver> {
     },
   };
 }
+

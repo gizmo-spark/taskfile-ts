@@ -23,6 +23,7 @@ export function takeWarnings(): string[] {
   warnings = [];
   return w;
 }
+
 const RUN_MODES: RunMode[] = ['always', 'once', 'when_changed'];
 
 function checkKeys(obj: Record<string, unknown>, allowed: Set<string>, path: string): void {
@@ -178,6 +179,7 @@ function normalizeTask(name: string, raw: RawTask | string | undefined, path: st
   };
 }
 
+/** 3-tier schema gate: official keys, ported subset, clean rejections with line/col */
 export function validate(raw: unknown, opts: { path?: string } = {}): Taskfile {
   warnings = [];
   const where = opts.path ?? 'taskfile';
@@ -225,3 +227,4 @@ export function validate(raw: unknown, opts: { path?: string } = {}): Taskfile {
     tasks,
   };
 }
+

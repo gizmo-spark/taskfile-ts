@@ -61,6 +61,7 @@ function evalChain(expr: string, c: Ctx): string {
   return parts.length <= 1 ? '' : str(evalSegment(last ?? '', c));
 }
 
+/** template {{.Dot.Path | fn}} renderer: undefined→empty (Task compat), strict dialect opt-in */
 export function render(template: string, vars: Record<string, VarValue>, opts: { strict?: boolean; where?: string } = {}): string {
   const ctx: Ctx = { vars, strict: Boolean(opts.strict), where: opts.where ?? '', missing: [] };
   // 1) {{if}} / {{if}}…{{else}}…{{end}} blocks (one level; the body recurses for {{expressions}})
@@ -93,7 +94,11 @@ export function render(template: string, vars: Record<string, VarValue>, opts: {
   return out;
 }
 
+/** needsRender: public seam of this layer (see module header for the why) */
+
+/** needsRender: public seam of this layer (see module header for the why) */
 export function needsRender(s: string): boolean {
   EXPR.lastIndex = 0;
   return EXPR.test(s);
 }
+

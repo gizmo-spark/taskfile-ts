@@ -48,6 +48,7 @@ export type Svc = { dry: boolean; platform: string; failfast: boolean; force: bo
 const done = (): NodeResult => ({ status: 'done', exitCode: 0 });
 const failed = (kind: NodeResult['kind'], exitCode: number, message: string): NodeResult => ({ status: 'failed', kind, exitCode, message });
 
+/** human label for traces/sim: kind-qualified, never throws on partial nodes */
 export function nodeLabel(node: Node): string {
   const labels: Record<Node['kind'], () => string> = {
     task: () => node.kind === 'task' ? node.name : '',

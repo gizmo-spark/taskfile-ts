@@ -13,6 +13,9 @@ export type Graph = {
   names: string[];
 };
 
+/** buildGraph: public seam of this layer (see module header for the why) */
+
+/** buildGraph: public seam of this layer (see module header for the why) */
 export function buildGraph(tf: Taskfile): Graph {
   const dependents = new Map<string, Set<string>>();
   for (const task of Object.values(tf.tasks)) {
@@ -46,3 +49,4 @@ export function assertNoStaticCycles(tf: Taskfile): void {
   };
   for (const name of Object.keys(tf.tasks)) visit(name);
 }
+

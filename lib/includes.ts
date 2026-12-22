@@ -35,6 +35,9 @@ function rewriteRefs(task: RawObj, ns: string): void {
   }
 }
 
+/** expandIncludes: public seam of this layer (see module header for the why) */
+
+/** expandIncludes: public seam of this layer (see module header for the why) */
 export function expandIncludes(raw: RawObj, opts: IncludeOpts, baseDir: string): RawObj {
   const seen = opts.seen ?? new Set<string>();
   const out = { ...raw, tasks: { ...((raw.tasks as RawObj | undefined) ?? {}) } } as RawObj & { tasks: RawObj };
@@ -87,3 +90,4 @@ export function expandIncludes(raw: RawObj, opts: IncludeOpts, baseDir: string):
   }
   return out;
 }
+

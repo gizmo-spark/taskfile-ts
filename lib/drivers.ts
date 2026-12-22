@@ -8,6 +8,9 @@ import { render } from './template.ts';
 
 // ── registry ─────────────────────────────────────────────────────────────────
 
+/** createDriverRegistry: public seam of this layer (see module header for the why) */
+
+/** createDriverRegistry: public seam of this layer (see module header for the why) */
 export function createDriverRegistry(drivers: Record<string, Driver>): {
   get: (name: string) => Driver;
   names: () => string[];
@@ -127,6 +130,9 @@ export const defaultBuiltins = (): import('./types.ts').BuiltinTable => ({
   },
 });
 
+/** builtinDriver: public seam of this layer (see module header for the why) */
+
+/** builtinDriver: public seam of this layer (see module header for the why) */
 export function builtinDriver(builtins: import('./types.ts').BuiltinTable): Driver {
   return {
     describe: (step) => {

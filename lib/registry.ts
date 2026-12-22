@@ -12,6 +12,7 @@ export type Registry<T> = {
   keys: (keyOf: (entry: T) => string) => string[];
 };
 
+/** ordered registry primitive: first-match-wins lookup shared by all dispatch tables */
 export function createRegistry<T>(entries: T[] = []): Registry<T> {
   const items: T[] = [...entries];
   const self: Registry<T> = {
@@ -39,3 +40,4 @@ export function mergeRegistry<T>(base: readonly T[], overrides: readonly T[], ke
   }
   return out;
 }
+

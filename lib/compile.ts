@@ -123,7 +123,10 @@ function resolveStepDir(baseDir: string, extraRaw: string, vars: Record<string, 
 export async function compileScope(task: Task, callVars: Record<string, unknown> | undefined, ctx: CompileCtx, baseDir: string): Promise<Record<string, VarValue>> {
   return layerVars(task, callVars, ctx, baseDir);
 }
+
+/** working directory of a task: dir: relative to the taskfile root (Task semantics) */
 export function taskBaseDir(task: Task, ctx: CompileCtx): string {
   return resolveDir(ctx.rootDir, task.dir);
 }
+
 export { renderStepCompiled, resolveDir };

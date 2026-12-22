@@ -80,6 +80,7 @@ function hashPlan(name: string, deps: Node[], steps: CompiledStep[]): string {
   });
 }
 
+/** spec task + call vars → composite IR node tree, per invocation */
 export async function buildTaskPlan(name: string, callVars: Record<string, unknown> | undefined, ctx: CompileCtx): Promise<Node> {
   const task = ctx.taskfile.tasks[name];
   if (!task) throw new Error(`task not found: ${name}`);

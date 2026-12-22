@@ -51,6 +51,7 @@ function offsetToLoc(starts: number[], offset: number): Locate {
   return { line: lo + 1, col: offset - (starts[lo] ?? 0) + 1 };
 }
 
+/** heuristic line/col locator for YAML errors when no AST locate is injected */
 export function locateYaml(text: string, path: string): Locate {
   const segments = pathSegments(path);
   if (!segments.length) return { line: 0, col: 0 };
@@ -106,3 +107,4 @@ export function snippetAt(text: string, at: Locate): string {
   const line = text.split('\n')[at.line - 1] ?? '';
   return `\n  ${line}\n  ${' '.repeat(Math.max(at.col - 1, 0))}^`;
 }
+

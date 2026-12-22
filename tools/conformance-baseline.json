@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-22T01:16:48.399Z",
+ "generated": "2026-12-22T01:18:55.832Z",
  "conformance": 95,
  "oracle": "go-task present",
  "results": [
@@ -279,6 +279,13 @@
   {
    "id": "for/as",
    "cat": "for",
+   "status": "pass",
+   "note": "",
+   "oracle": "match"
+  },
+  {
+   "id": "task/run-always-dominated",
+   "cat": "task",
    "status": "pass",
    "note": "",
    "oracle": "match"

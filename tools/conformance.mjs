@@ -323,6 +323,14 @@ tasks:
           var: L
           as: val`, args: ['a'] },
 
+  { id: 'task/run-always-dominated', cat: 'task', exit: 0, out: [], stderr: ['up to date'], repeat: true, firstArgs: ['x'], args: ['x'], setup: (d) => fs.writeFileSync(path.join(d, 'a.txt'), '1\n'), yaml: `version: '3'
+tasks:
+  x:
+    sources: [a.txt]
+    cmds:
+      - cmd: echo caro
+      - cmd: echo vivo
+        run: always`, args: ['x'] },
   { id: 'cli/status-fresh', cat: 'cli', exit: 0, out: [], stderr: ['up to date'], repeat: true, firstArgs: ['build'], args: ['build', '--status'], setup: (d) => fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n'), yaml: `version: '3'
 tasks:
   build:

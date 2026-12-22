@@ -14,7 +14,7 @@ const TASK_KEYS = new Set(['desc', 'summary', 'deps', 'cmds', 'cmd', 'vars', 'en
 // known from the schema but not yet ported: they are WARNED and ignored (the rest of the task runs)
 const TASK_UNPORTED = new Set(['interactive', 'setup', 'prompt', 'internal', 'usage', 'label', 'prefix', 'method', 'use_gitignore', 'dotenv', 'set', 'shopt', 'watch']);
 const CMD_UNPORTED = new Set(['status', 'sources', 'generates', 'prompt', 'set', 'shopt']);
-const CMD_KEYS = new Set(['cmd', 'task', 'builtin', 'args', 'vars', 'dir', 'env', 'silent', 'ignore_error', 'platforms', 'timeout', 'echo', 'for', 'if']);
+const CMD_KEYS = new Set(['cmd', 'task', 'builtin', 'args', 'vars', 'dir', 'env', 'silent', 'ignore_error', 'platforms', 'timeout', 'echo', 'for', 'if', 'run']);
 
 let warnings: string[] = [];
 /** drain the warnings of the last validate (feature known-not-ported) */
@@ -65,6 +65,13 @@ function normalizeDep(raw: RawDep, path: string): Dep {
   throw new SpecError('dep must be a string or {task: name}', path);
 }
 
+/** cmd-level run: (3.54 probes): accepted values; task-level fingerprint DOMINATES over always */
+function validateCmdRun(run: unknown, path: string): RunMode | undefined {
+  if (run === undefined) return undefined;
+  if (!RUN_MODES.includes(run as RunMode)) throw new SpecError(`cmd run: invalid "${String(run)}" (always|once|when_changed)`, path);
+  return run as RunMode;
+}
+
 function normalizeCmd(raw: RawCmd, path: string): Step {
   if (typeof raw === 'string') return { driver: 'shell', args: { cmd: raw }, echo: raw };
   if (Array.isArray(raw) || raw === null || typeof raw !== 'object') throw new SpecError('cmd must be a string or map', path);
@@ -86,6 +93,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
         silent: Boolean(map.silent),
         ignoreError: Boolean(map.ignore_error),
         for: map.for as Step['for'],
+    runMode: validateCmdRun(map.run, path),
         if: map.if as string | undefined,
         platforms: map.platforms as string[] | undefined,
       }) },
@@ -95,6 +103,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
         silent: Boolean(map.silent),
         ignoreError: Boolean(map.ignore_error),
         for: map.for as Step['for'],
+    runMode: validateCmdRun(map.run, path),
         if: map.if as string | undefined,
         echo: `!${String(map.builtin)}`,
       }) },
@@ -108,6 +117,7 @@ function normalizeCmd(raw: RawCmd, path: string): Step {
         platforms: map.platforms as string[] | undefined,
         timeout: parseTimeout(map.timeout),
         for: map.for as Step['for'],
+    runMode: validateCmdRun(map.run, path),
         if: map.if as string | undefined,
         echo: String(map.echo ?? map.cmd),
       }) },

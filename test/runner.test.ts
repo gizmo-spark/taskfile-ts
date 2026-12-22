@@ -240,6 +240,21 @@ test('extensions.writers: un writer nuevo se REGISTRA sin editar el core (IoC)',
   assert.deepEqual(got, ['DING']);
 });
 
+test('cmd run: always/when_changed — accepted; task fingerprint dominates (3.54 probe)', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-runmode-'));
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { x: { sources: ['a.txt'], cmds: [{ cmd: 'echo caro' }, { cmd: 'echo vivo', run: 'always' }] } } }));
+  fs.writeFileSync(path.join(d, 'a.txt'), '1\n');
+  const Y = { parseYaml: (t: string) => JSON.parse(t) };
+  const a = quietSink(); const ra = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: a.sink, ...Y });
+  assert.equal(ra.exitCode, 0);
+  const b = quietSink(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: b.sink, ...Y });
+  assert.ok(b.lines.some((l) => /up to date/.test(l)), 'fresh ⇒ TODO se salta, incluso con run: always (medido)');
+  // run: inválido = SpecError
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { x: { cmds: [{ cmd: 'echo a', run: 'cuando-queria' }] } } }));
+  const c = quietSink();
+  await assert.rejects(run({ file: path.join(d, 'Taskfile.yml'), tokens: ['x'], sink: c.sink, ...Y }), /run: invalid/);
+});
+
 test('defer: LIFO, after failure, errors ignored — EXIT_CODE carries the real code (3.54 oracle)', async () => {
   const { spawn, state } = makeSpawn((s) => (s === 'boom' ? { code: 3 } : undefined));
   const { sink } = quietSink();

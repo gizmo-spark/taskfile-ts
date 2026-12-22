@@ -103,3 +103,26 @@ rules:
       - 'octokit'
     severity: error
     message: 'cloud/cluster SDKs are out of scope for this runner ({import})'
+
+  # audit-sol lesson (2026-12-21): visitors must stay pure — all I/O reaches them ONLY
+  # through svc-registered APIs (fingerprint, drivers). Direct fs in the interpreter made
+  # the fingerprint feature bypass the composition root.
+  - id: tr-visitor-io-fence
+    type: import_forbidden
+    scope:
+      - 'lib/interpreter/*.ts'
+    imports:
+      - 'node:fs'
+      - 'node:crypto'
+    severity: error
+    message: 'interpreter frames are pure visitors — register the effect (svc/ext) instead of importing {import}'
+
+  # audit-sol lesson #2: `this.strategies` existed but the code dispatched the module constant
+  # (injection was DEAD). In loop.ts the constant may only appear in the fallback default.
+  - id: tr-live-registry-dispatch
+    type: text_forbidden
+    scope:
+      - 'lib/interpreter/loop.ts'
+    pattern: 'STRATEGIES\['
+    severity: error
+    message: 'loop must dispatch via this.strategies (the injected registry), never the module constant'

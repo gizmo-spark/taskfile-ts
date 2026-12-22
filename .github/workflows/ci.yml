@@ -59,8 +59,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: install go-task (reference oracle)
         run: |
-          curl -sL https://taskfile.dev/install.sh | sh -s -- -d -b "$HOME/.local/bin"
+          PIN=$(grep UPSTREAM_GO_TASK lib/meta.ts | sed -E "s/.*'([^']+)'.*/\1/")
+          curl -sL "https://github.com/go-task/task/releases/download/v${PIN}/task_linux_amd64.tar.gz" | tar xz -C "$HOME/.local/bin" task
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          task --version
       - run: node bin/taskrun --file Taskfile.yml ci-golden
       - name: conformance check
         run: node tools/conformance.mjs --check

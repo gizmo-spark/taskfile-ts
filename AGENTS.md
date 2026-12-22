@@ -92,3 +92,14 @@ This repo (personal, MIT) is the ENGINE upstream. A private work copy (with its 
 vendored ts-sh/lint) consumes this engine via whitelisted copies. Sync direction is ONE-WAY, WHITELISTED (`lib/ tools/ test/ lint/ docs`), NEVER
 `rsync --delete` from here (it deleted the house `plugins/` once). House-specific integrations (host-CLI shim, internal lint fallback) live only there. Ritual before "done": unit(node+bun) → selfhost →
 golden → e2e → recipe-lint → conformance --write/--check → (in the house copy) real host-CLI dogfood of the installed command.
+
+## Upstream sync protocol (parity anchor)
+
+`lib/meta.ts:UPSTREAM_GO_TASK` is THE pinned version the CI oracle installs (never "latest" —
+floating oracles make golden/conformance lie). On a bump (issue label `upstream-sync`):
+1. Diff upstream: CHANGELOG + `git diff vOLD..vNEW` on a throwaway clone of go-task/task (no submodule needed;
+   the clone stays out of this repo).
+2. RED first: port new/changed fixtures from `go-task/task/testdata/` into `tools/conformance.mjs` cases
+   (probe the pinned oracle binary for expectations — never hand-written).
+3. Implement against failing cases; bump `UPSTREAM_GO_TASK`; `conformance.mjs --write`; SUPPORT regenerates.
+4. Intentional divergences go in SUPPORT.md notes with the probe that proved them.

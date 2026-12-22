@@ -73,7 +73,7 @@ async function main() {
   const { flags, tokens } = split(argv);
   const SUBS = ['list', 'explain', 'builtins', 'version'];
   const sub = flags._sub ?? (SUBS.includes(tokens[0]) ? tokens.shift() : undefined);
-  if (flags.version || sub === 'version' || argv[0] === '-v') { console.log(`taskrun ${m.version ?? '0.1.0'} (taskfile-ts port)`); return; }
+  if (flags.version || sub === 'version' || argv[0] === '-v') { console.log(`taskrun ${m.version ?? '0.1.0'} — porting go-task v${m.UPSTREAM_GO_TASK ?? '?'} (Taskfile spec v3)`); return; }
   if (flags.help || (argv.length === 0 && sub === undefined && tokens.length === 0)) { console.log(USAGE); return; }
   const fsMod = await import('node:fs');
   const parse = await yamlParse();

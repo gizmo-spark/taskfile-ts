@@ -14,4 +14,4 @@ export { run, parseTargets, quoteArg, type RunOptions, type RunResult } from './
 export { createDriverRegistry, shellDriver, builtinDriver, defaultBuiltins, defaultSpawn } from './drivers.ts';
 export { render } from './template.ts';
 export { SpecError, CycleError, TaskRunError } from './errors.ts';
-export { version } from './meta.ts';
+export { version, UPSTREAM_GO_TASK } from './meta.ts';

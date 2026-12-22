@@ -12,6 +12,7 @@
 | 7 | ✅ DONE 2026-12-21: --status (exit informativo 0/1, probe oráculo) y --force sobre el fingerprint | cli 54 casos, 94% | — |
 | 8 | e2e plugin (capture:🖥 / outputs⚙️) | FIRST real external consumer of the manifest: http/assert builtins, batches strategy | separate plugin project (ADR-011 rule of three) |
 | 9 | dotenv per-task + propagation | var form exists; envChain merge missing | nodes.ts (2 lines) |
+| 11 | Port go-task `testdata/` fixtures as conformance seeds (upstream-sync protocol, AGENTS.md) | conformance.mjs | research/REFERENCIA-GO-TASK.md |
 | 10 | ts-sh: globs, pipeline streaming, $() | own repo; driver interface unchanged | deps/ts-sh |
 
 Attack order (conformance ROI + dependencies): 3 → 5 → 1+2 → 4 → 7 → 6 → 9 → 8 → 10.

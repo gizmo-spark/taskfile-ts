@@ -191,6 +191,29 @@ test('sources: — checksum engine: run, up-to-date, re-run on content change (3
   assert.ok(!l3.some((l) => /up to date/.test(l)), 'changed content ⇒ runs again');
 });
 
+test('force/statusOnly: los flags CLI montan sobre el fingerprint (item 7)', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tr-fs-'));
+  fs.writeFileSync(path.join(d, 'Taskfile.yml'), JSON.stringify({ version: '3', tasks: { build: { sources: ['src.txt'], cmds: ['touch out.txt'] } } }));
+  fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n');
+  const Y = { parseYaml: (t: string) => JSON.parse(t) };
+  const mk = () => quietSink();
+  // primera corrida: corre y guarda checksum
+  const a = mk(); await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: a.sink, ...Y });
+  assert.ok(fs.existsSync(path.join(d, '.task', 'checksum', 'build')));
+  // --status sobre tarea FRESH ⇒ exit 0, sin cmds
+  const b = mk(); const rb = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: b.sink, statusOnly: true, ...Y });
+  assert.equal(rb.exitCode, 0, 'fresh ⇒ --status exit 0');
+  // --status sobre tarea STALE ⇒ exit 1
+  fs.writeFileSync(path.join(d, 'src.txt'), 'v2\n');
+  const c = mk(); const rc = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: c.sink, statusOnly: true, ...Y });
+  assert.equal(rc.exitCode, 1, 'stale ⇒ --status exit 1');
+  // --force: corre aunque esté fresh y re-persiste
+  const dd = mk(); const rd = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: dd.sink, force: true, ...Y });
+  assert.equal(rd.exitCode, 0);
+  const e = mk(); const re = await run({ file: path.join(d, 'Taskfile.yml'), tokens: ['build'], sink: e.sink, ...Y });
+  assert.ok(re.exitCode === 0 && e.lines.some((l) => /up to date/.test(l)), 'tras force, vuelve a estar fresh');
+});
+
 test('defer: LIFO, after failure, errors ignored — EXIT_CODE carries the real code (3.54 oracle)', async () => {
   const { spawn, state } = makeSpawn((s) => (s === 'boom' ? { code: 3 } : undefined));
   const { sink } = quietSink();

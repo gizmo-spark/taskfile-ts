@@ -52,6 +52,8 @@ export type RunOptions = {
   builtins?: BuiltinTable;                // alias of extensions.builtins
   extensions?: Partial<import('./extensions.ts').Extensions>;  // ADR-023: register without editing core                // extension: own builtins table
   dry?: boolean;
+  force?: boolean;                      // --force/--force-all: corre aunque el fingerprint diga fresh
+  statusOnly?: boolean;                 // --status: informa frescura sin ejecutar (exit 0 fresh / 1 stale)
   strictVars?: boolean;
   failfast?: boolean;
   parallel?: boolean;                     // only CLI targets (deps are always parallel)
@@ -123,6 +125,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
       VERSION: '3',
     } as Record<string, VarValue>,
     dry: opts.dry,
+    force: opts.force,
+    statusOnly: opts.statusOnly,
     strictVars: opts.strictVars,
     failfast: opts.failfast,
     targetParallel: opts.parallel,

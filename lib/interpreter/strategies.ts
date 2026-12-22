@@ -43,7 +43,7 @@ export type Cmd =
   | { op: 'echo'; text: string; force?: boolean }
   | { op: 'finish'; result: NodeResult };
 
-export type Svc = { dry: boolean; platform: string; failfast: boolean };
+export type Svc = { dry: boolean; platform: string; failfast: boolean; force: boolean; statusOnly: boolean };
 
 const done = (): NodeResult => ({ status: 'done', exitCode: 0 });
 const failed = (kind: NodeResult['kind'], exitCode: number, message: string): NodeResult => ({ status: 'failed', kind, exitCode, message });
@@ -274,16 +274,22 @@ const taskStrategy = {
   },
   /** 🖥 status:/sources: gate (3.54): scripts — any exit 0 = up to date; checksum — .task/ fingerprint */
   status(f: Frame, svc: Svc): Cmd[] {
-    if (f.node.kind !== 'task') return [];
-    const spec = f.node.status;
-    if (!spec) return this.body(f);
+    const node = f.node;
+    if (node.kind !== 'task') return [];
+    const outOfDate = (): Cmd[] => [
+      { op: 'echo', text: `Task "${node.name}" is out of date` },
+      { op: 'finish', result: { status: 'failed', kind: 'exit', exitCode: 1 } },
+    ];
+    const spec = node.status;
+    if (!spec) return svc.statusOnly ? outOfDate() : this.body(f);
+    if (svc.force) return this.body(f);
     if (spec.mode === 'checksum') {
-      if (!isStale({ sources: spec.sources, baseDir: spec.baseDir, task: f.node.name })) return this.upToDate(f);
-      return this.body(f);
+      const stale = isStale({ sources: spec.sources, baseDir: spec.baseDir, task: node.name });
+      return svc.statusOnly ? (stale ? outOfDate() : this.upToDate(f)) : (stale ? this.body(f) : this.upToDate(f));
     }
     f.state.phase = 'status';
     f.state.stIdx = 0;
-    return [{ op: 'probe', test: { type: 'shellProbe', script: spec.sh[0] ?? 'true', dir: f.node.baseDir } }];
+    return [{ op: 'probe', test: { type: 'shellProbe', script: spec.sh[0] ?? 'true', dir: node.baseDir } }];
   },
   upToDate(f: Frame): Cmd[] {
     if (f.node.kind !== 'task') return [];

@@ -22,6 +22,7 @@ export type FramesOpts = {
   dry?: boolean;
   strictVars?: boolean;
   failfast?: boolean;
+  force?: boolean; statusOnly?: boolean;
   targetParallel?: boolean;
   concurrency?: number;
   maxCallsPerName?: number;
@@ -167,7 +168,7 @@ class Engine {
     this.linkWait(parent.id, child.id);   // parent becomes a waiter of the child
   }
 
-  private svc(): Svc { return { dry: Boolean(this.opts.dry), platform: this.opts.platform, failfast: Boolean(this.opts.failfast) }; }
+  private svc(): Svc { return { dry: Boolean(this.opts.dry), platform: this.opts.platform, failfast: Boolean(this.opts.failfast), force: Boolean(this.opts.force), statusOnly: Boolean(this.opts.statusOnly) }; }
 
   private push(job: () => Promise<void> | void): void {
     this.queue.push(job);

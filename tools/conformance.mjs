@@ -321,6 +321,25 @@ tasks:
           var: L
           as: val`, args: ['a'] },
 
+  { id: 'cli/status-fresh', cat: 'cli', exit: 0, out: [], stderr: ['up to date'], repeat: true, firstArgs: ['build'], args: ['build', '--status'], setup: (d) => fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n'), yaml: `version: '3'
+tasks:
+  build:
+    sources: [src.txt]
+    cmds:
+      - cp src.txt out.txt && echo copied` , args: ['build', '--status'] },
+  { id: 'cli/status-stale', cat: 'cli', exit: 1, out: [], stderr: ['out of date'], yaml: `version: '3'
+tasks:
+  never:
+    sources: [nada.txt]
+    cmds:
+      - echo run`, args: ['never', '--status'] },
+  { id: 'cli/force-fresh', cat: 'cli', exit: 0, out: ['copied'], repeat: true, firstArgs: ['build'], args: ['build', '--force'], setup: (d) => fs.writeFileSync(path.join(d, 'src.txt'), 'v1\n'), yaml: `version: '3'
+tasks:
+  build:
+    sources: [src.txt]
+    cmds:
+      - cp src.txt out.txt && echo copied`, args: ['build', '--force'] },
+
   // ── cli ─────────────────────────────────────────────────────────────────
   { id: 'cli/kv', cat: 'cli', exit: 0, out: ['cli'], yaml: `version: '3'
 vars:
@@ -449,8 +468,8 @@ for (const c of CASES) {
   };
   let ours;
   try { ours = run(OURS, c.args ?? []); } catch { ours = { code: -1, out: '', err: 'spawn-error' }; }
-  if (c.repeat && ours.code === 0) { try { ours = run(OURS, c.args ?? []); } catch { /* keep first */ } }
-  const oracle = ORACLE_OK ? (c.repeat ? (run(['task', '-t'], c.args ?? []), run(['task', '-t'], c.args ?? [])) : run(['task', '-t'], c.args ?? [])) : null;
+  if (c.repeat) { const first = run(OURS, c.firstArgs ?? c.args ?? []); if (first.code === 0 || c.firstArgs) { try { ours = run(OURS, c.args ?? []); } catch { /* keep first */ } } }
+  const oracle = ORACLE_OK ? (c.repeat ? (run(['task', '-t'], c.firstArgs ?? c.args ?? []), run(['task', '-t'], c.args ?? [])) : run(['task', '-t'], c.args ?? [])) : null;
 
   const got = (c.out ?? []).every((s) => ours.out.includes(s)) && (c.stderr ?? []).every((s) => ours.err.includes(s));
   const exitOk = ours.code === c.exit;

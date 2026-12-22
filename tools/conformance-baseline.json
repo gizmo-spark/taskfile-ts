@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-21T23:35:21.083Z",
+ "generated": "2026-12-22T00:39:51.673Z",
  "conformance": 94,
  "oracle": "go-task present",
  "results": [
@@ -279,6 +279,27 @@
   {
    "id": "for/as",
    "cat": "for",
+   "status": "pass",
+   "note": "",
+   "oracle": "match"
+  },
+  {
+   "id": "cli/status-fresh",
+   "cat": "cli",
+   "status": "pass",
+   "note": "",
+   "oracle": "match"
+  },
+  {
+   "id": "cli/status-stale",
+   "cat": "cli",
+   "status": "pass",
+   "note": "",
+   "oracle": "match"
+  },
+  {
+   "id": "cli/force-fresh",
+   "cat": "cli",
    "status": "pass",
    "note": "",
    "oracle": "match"

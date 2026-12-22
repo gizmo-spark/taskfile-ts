@@ -37,6 +37,8 @@ usage: taskrun [targets... K=V] [-- args]   (go-task shape)
      --parallel      CLI targets in parallel --concurrency N  global cap
      --failfast      cancel instead of letting siblings finish
      --strict-vars   undefined vars = error (dialect)
+     --status        fingerprint freshness only: exit 0 up to date / 1 out of date
+     --force         run even when sources/checksum say fresh
      --silent / --silent-task T / -x (real exit code)
      taskrun list [t]        tasks with desc (does not run sh:)
      taskrun explain <t>     ⚙️ plan of the node tree
@@ -100,6 +102,7 @@ async function main() {
   const res = await m.run({
     tokens, file: flags.file, cwd: flags.dir, parseYaml: parse, sink: makeSink(), fs: fsMod,
     dry: Boolean(flags.dry), strictVars: Boolean(flags.strictVars), failfast: Boolean(flags.failfast),
+    force: Boolean(flags.force || flags.forceAll), statusOnly: Boolean(flags.status),
     parallel: Boolean(flags.parallel), concurrency: flags.concurrency ? Number(flags.concurrency) : undefined,
     silent: Boolean(flags.silent), silentTasks: flags.silentTask ? [flags.silentTask] : [], exitCodePassthrough: Boolean(flags.exitCode),
   });
@@ -108,7 +111,9 @@ async function main() {
     if (outcome.status === 'failed' && !flags.json) console.error(`taskrun ✘ ${outcome.name}: ${outcome.error?.message ?? 'failure'}`);
   }
   if (flags.json) process.stdout.write(JSON.stringify({ outcomes: [...res.report.outcomes.values()], exitCode: res.exitCode }, null, 2) + '\n');
-  process.exitCode = res.exitCode === 1 && res.report.failed && !flags.exitCode ? 201 : res.exitCode;
+  // --status: el exit es INFORMATIVO (0 fresh / 1 stale) como en go-task, jamás simbólico
+  process.exitCode = flags.status ? res.exitCode
+    : res.exitCode === 1 && res.report.failed && !flags.exitCode ? 201 : res.exitCode;
 }
 
 main().catch((e) => { console.error(`taskrun: ${e.message}`); process.exit(1); });

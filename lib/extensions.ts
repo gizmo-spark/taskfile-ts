@@ -6,6 +6,7 @@
  */
 import { defaultVarForms, type VarForm } from './compile.ts';
 import { defaultBuiltins, builtinDriver, shellDriver } from './drivers.ts';
+import { WRITERS } from './writers.ts';
 import { STRATEGIES } from './interpreter/strategies.ts';
 import { createRegistry } from './registry.ts';
 import type { BuiltinTable, Driver } from './types.ts';
@@ -16,6 +17,7 @@ export type Extensions = {
   varForms: () => VarForm[];                       // shapes a `vars:` value can take
   strategies: Record<string, NodeStrategy>;        // node kind → visitor strategy
   drivers: Record<string, Driver>;                 // step.driver → executor
+  writers: Record<string, import('./writers.ts').WriterFactory>;  // output: style → sink formatter
   builtins: BuiltinTable;                          // builtin table behind the builtin driver
 };
 
@@ -25,12 +27,14 @@ export function createExtensions(overrides: Partial<Extensions> = {}): Required<
     varForms: defaultVarForms,
     strategies: STRATEGIES,
     drivers: { shell: shellDriver, builtin: builtinDriver(defaultBuiltins()) },
+    writers: { ...WRITERS },
     builtins: defaultBuiltins(),
   };
   return {
     varForms: () => [...(overrides.varForms ? overrides.varForms() : []), ...base.varForms()],  // custom first-match wins, defaults intact
     strategies: { ...base.strategies, ...overrides.strategies },
     drivers: { ...base.drivers, ...overrides.drivers },
+    writers: { ...base.writers, ...overrides.writers },
     builtins: overrides.builtins ?? base.builtins,
   };
 }

@@ -214,6 +214,32 @@ test('force/statusOnly: los flags CLI montan sobre el fingerprint (item 7)', asy
   assert.ok(re.exitCode === 0 && e.lines.some((l) => /up to date/.test(l)), 'tras force, vuelve a estar fresh');
 });
 
+test('writers: prefixed / group via sinkWithWriter (registro ADR-023, sonda 3.54)', async () => {
+  const { WRITERS, sinkWithWriter } = await import('../lib/writers.ts');
+  const out: string[] = [];
+  const base = { line: () => {} };
+  const p = sinkWithWriter('prefixed', base, (l) => out.push(l));
+  p.line('build', 'out', 'hola');
+  assert.deepEqual(out, ['[build] hola']);
+  const g: string[] = [];
+  let flush = () => {};
+  const gw = sinkWithWriter('group', base, (l) => g.push(l), (f) => { flush = f; });
+  gw.line('a', 'out', 'a1'); gw.line('b', 'out', 'b1'); gw.line('a', 'out', 'a2');
+  assert.deepEqual(g, [], 'group buffers until flush');
+  flush();
+  assert.deepEqual(g, ['a1', 'a2', 'b1'], 'blocks per task, first-seen order');
+  assert.ok('interleaved' in WRITERS && 'prefixed' in WRITERS && 'group' in WRITERS);
+});
+
+test('extensions.writers: un writer nuevo se REGISTRA sin editar el core (IoC)', async () => {
+  const { createExtensions } = await import('../lib/extensions.ts');
+  const ext = createExtensions({ writers: { shouty: (emit) => ({ write: (l) => emit(l.text.toUpperCase()), flush: () => {} }) } });
+  assert.ok(ext.writers.shouty && ext.writers.prefixed, 'defaults intactos + custom');
+  const got: string[] = [];
+  ext.writers.shouty((l) => got.push(l)).write({ task: 't', text: 'ding' });
+  assert.deepEqual(got, ['DING']);
+});
+
 test('defer: LIFO, after failure, errors ignored — EXIT_CODE carries the real code (3.54 oracle)', async () => {
   const { spawn, state } = makeSpawn((s) => (s === 'boom' ? { code: 3 } : undefined));
   const { sink } = quietSink();

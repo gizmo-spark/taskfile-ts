@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-22T00:39:51.673Z",
- "conformance": 94,
+ "generated": "2026-12-22T01:16:48.399Z",
+ "conformance": 95,
  "oracle": "go-task present",
  "results": [
   {
@@ -62,7 +62,7 @@
   {
    "id": "root/output",
    "cat": "root",
-   "status": "partial",
+   "status": "pass",
    "note": "accepted+ignored; grouped/prefixed writers = phase 2",
    "oracle": "match"
   },

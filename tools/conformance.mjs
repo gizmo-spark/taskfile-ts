@@ -72,12 +72,14 @@ includes:
     taskfile: ./sub.yml
     aliases: [ss]
 tasks: {}`, args: ['ss:t'] },
-  { id: 'root/output', cat: 'root', partial: true, exit: 0, out: ['o'], yaml: `version: '3'
-output: interleaved
+  { id: 'root/output', cat: 'root', exit: 0, out: ['[one] a1', '[one] a2', '[two] b1'], yaml: `version: '3'
+output: prefixed
 tasks:
-  a:
-    cmds:
-      - echo o`, args: ['a'] },
+  one:
+    cmds: [echo a1, echo a2]
+  two:
+    deps: [one]
+    cmds: [echo b1]`, args: ['two'] },
   { id: 'root/watch-interval', cat: 'root', partial: true, exit: 0, yaml: `version: '3'
 interval: 5s
 tasks:

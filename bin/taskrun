@@ -37,7 +37,7 @@ usage: taskrun [targets... K=V] [-- args]   (go-task shape)
      --parallel      CLI targets in parallel --concurrency N  global cap
      --failfast      cancel instead of letting siblings finish
      --strict-vars   undefined vars = error (dialect)
-     --status        fingerprint freshness only: exit 0 up to date / 1 out of date
+     --output <style>  interleaved|prefixed|group (writers registry; taskfile output:)\n     --status        fingerprint freshness only: exit 0 up to date / 1 out of date
      --force         run even when sources/checksum say fresh
      --silent / --silent-task T / -x (real exit code)
      taskrun list [t]        tasks with desc (does not run sh:)
@@ -99,13 +99,21 @@ async function main() {
     return;
   }
 
+  // output: style — CLI flag beats taskfile key (go-task precedence); writer registry ADR-023
+  let style = flags.output;
+  if (!style) { try { style = (parse(found.text) ?? {})?.output; } catch { /* validate will complain */ } }
+  let flushOut = () => {};
+  const sink = style && style !== 'interleaved'
+    ? (() => { let f = () => {}; const w = m.sinkWithWriter(String(style), makeSink(), (l) => process.stdout.write(l + '\n'), (fn) => { f = fn; }); flushOut = () => f(); return w; })()
+    : makeSink();
   const res = await m.run({
-    tokens, file: flags.file, cwd: flags.dir, parseYaml: parse, sink: makeSink(), fs: fsMod,
+    tokens, file: flags.file, cwd: flags.dir, parseYaml: parse, sink, fs: fsMod,
     dry: Boolean(flags.dry), strictVars: Boolean(flags.strictVars), failfast: Boolean(flags.failfast),
     force: Boolean(flags.force || flags.forceAll), statusOnly: Boolean(flags.status),
     parallel: Boolean(flags.parallel), concurrency: flags.concurrency ? Number(flags.concurrency) : undefined,
     silent: Boolean(flags.silent), silentTasks: flags.silentTask ? [flags.silentTask] : [], exitCodePassthrough: Boolean(flags.exitCode),
   });
+  flushOut();
   for (const w of m.takeWarnings()) console.error(`taskrun ⚠ ${w}`);
   for (const outcome of res.report.outcomes.values()) {
     if (outcome.status === 'failed' && !flags.json) console.error(`taskrun ✘ ${outcome.name}: ${outcome.error?.message ?? 'failure'}`);

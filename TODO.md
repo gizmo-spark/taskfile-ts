@@ -1,8 +1,8 @@
 # TODO — taskfile-ts
 
 **Estado 2026-12-21 (fin de sesión):** conformance **96%** (57 casos, ❌=0) vs oracle `task` 3.54 pinneado
-(`lib/meta.ts:UPSTREAM_GO_TASK`). El motor es **core de pirani-cli** (`src/taskrunner/`). Gates:
-`pirani-cli task check` (casa) · `taskrun default` (acá: unit→selfhost→typecheck→golden→conformance→e2e).
+(`lib/meta.ts:UPSTREAM_GO_TASK`). El motor viaja como **core de la copia corporativa** (allí: `src/taskrunner/`). Gates:
+el comando `task` de la copia corporativa (allí: `task check`) · `taskrun default` (acá: unit→selfhost→typecheck→golden→conformance→e2e).
 Método: todo se REGISTRA en `lib/extensions.ts` (ADR-023), nada se agrega al core; toda feature entra
 con sonda al oráculo + test IoC + baseline regenerado (`--write`, jamás a mano).
 
@@ -10,7 +10,7 @@ con sonda al oráculo + test IoC + baseline regenerado (`--write`, jamás a mano
 
 Objetivo: recetas e2e (deploy, terraformer-like, smoke) sobre el runner vía **plugin**, sin fork.
 **Compatibilidad exigida** (decisión gizmo 2026-12-21):
-- compatible hacia atrás con el e2e legado de pirani-cli: puente vigente = step shell que invoca el
+- compatible hacia atrás con el runner e2e LEGADO del host corporativo: puente vigente = step shell que invoca el
   runner legacy respetando sus exit codes; los batches legacy (batch completo → publica en orden →
   bloquea solo descendientes, REVIEW.md §B) se portan como estrategia registrada, no como hack del loop.
 - compatible con la gramática Taskfile donde sea posible: lo nuevo vive en keys de cmd ya existentes

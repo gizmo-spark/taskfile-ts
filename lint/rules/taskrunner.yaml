@@ -138,7 +138,7 @@ rules:
   - id: tr-block-separation
     type: text_forbidden
     scope: ['lib/*.ts', 'lib/**/*.ts']
-    pattern: '\n\}\n(?! *\n)(?! *\})(?! *//)(?! */\*)'
+    pattern: '\n\}\n(?! *\n)(?! *\})(?! *//)(?! */\*)(?=\S)'
     severity: warn
     message: 'blank line expected after a top-level closing brace'
   - id: tr-semantic-export-doc

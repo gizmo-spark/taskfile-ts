@@ -46,8 +46,8 @@ Bloqueantes del motor (todos encontrados por la auditoría sol, cada uno = regis
 
 ## Historial cerrado (2026-12-18→21) — detalle en ADR.md / research/
 
-- Core v4: IR composite + frame loop + visitor-strategies sin ifs/switches (ADR-007, hitos 1-4) ✔
-- Composition root/extensions + registry primitives (ADR-023) ✔ + remediation audit-sol: strategies/writers/
+- Core v4: IR composite + frame loop + visitor-handlers sin ifs/switches (ADR-007, hitos 1-4) ✔
+- Composition root/extensions + registry primitives (ADR-023) ✔ + remediation audit-sol: handlers/writers/
   fingerprint registados DE VERDAD, con lint fences canarizados (tr-visitor-io-fence, tr-live-registry-dispatch) ✔
 - for split/as/matrix/literal ✔ · defer+EXIT_CODE ✔ · status/sources/generates (.task checksum) ✔ ·
   --status/--force ✔ · output prefixed/group (writers) ✔ · includes dir: ✔ (96% actual)

@@ -169,7 +169,7 @@ test('ADR-023 IoC: new var form registered via RunOptions.extensions without cor
     taskfile: tf({ a: { vars: { UP: { upper: 'hola' } }, cmds: ['echo {{.UP}}'] } }),
     tokens: ['a'], sink: collectSink().sink, spawn,
     extensions: {
-      varForms: () => [{
+      varResolvers: () => [{
         id: 'upper',
         when: (r2: unknown) => !!r2 && typeof r2 === 'object' && 'upper' in (r2 as object),
         handle: async (r2: unknown) => String((r2 as { upper: string }).upper).toUpperCase(),

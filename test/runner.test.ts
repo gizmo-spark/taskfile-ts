@@ -238,16 +238,16 @@ test('extensions.writers: un writer nuevo se REGISTRA sin editar el core (IoC)',
   assert.deepEqual(got, ['DING']);
 });
 
-test('IoC strategies: una estrategia custom REGISTRADA despacha de verdad (fix auditoría)', async () => {
+test('IoC handlers: una estrategia custom REGISTRADA despacha de verdad (fix auditoría)', async () => {
   const { spawn, state } = makeSpawn(() => undefined);
   const { sink } = quietSink();
   const res = await run({
     taskfile: tf({ a: { cmds: ['echo real'] } }),
     tokens: ['a'], sink, spawn,
-    extensions: { strategies: { effect: { start: () => [{ op: 'finish', result: { status: 'done', exitCode: 0 } }], event: () => [] } } },
+    extensions: { handlers: { effect: { start: () => [{ op: 'finish', result: { status: 'done', exitCode: 0 } }], event: () => [] } } },
   });
   assert.equal(res.exitCode, 0);
-  assert.deepEqual(state.calls, [], 'injected strategy replaced the core one (before this fix: dead wiring)');
+  assert.deepEqual(state.calls, [], 'injected handler replaced the core one (before this fix: dead wiring)');
 });
 
 test('IoC fingerprint: una API in-memory registrada reemplaza al disco', async () => {

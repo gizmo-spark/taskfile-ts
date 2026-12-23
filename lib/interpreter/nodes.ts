@@ -2,7 +2,7 @@
  * IR composite of the v4 core (ESPECIFICACION §L.1). Every node is data: kinds closed in the core,
  * no user callbacks (ctx travels only inside 'expand', an internal flat detail of the engine).
  * The plan is built PER INVOCATION (vars/sh: already resolved by compile.ts); execution is
- * the frame loop of ./loop.ts dispatching strategies per registry (§L.2).
+ * the frame loop of ./loop.ts dispatching handlers per registry (§L.2).
  */
 import { compileScope, renderStepCompiled, taskBaseDir, type CompileCtx } from '../compile.ts';
 import type { CompiledStep } from '../compiled.ts';
@@ -51,7 +51,7 @@ function cmdNode(rawStep: CompiledStep, scope: Record<string, VarValue>, ctx: Co
     return { kind: 'expand', for: rawStep.for as ForSpec, raw: rawStep, scope, baseDir, ctx, where, envChain, fallbackIgnore };
   }
   // 3.54 oracle: {{.EXIT_CODE}} in a defer: is resolved at CLOSE time, not at plan time —
-  // a sentinel survives rendering and the task strategy patches the real exit code in.
+  // a sentinel survives rendering and the task handler patches the real exit code in.
   const rendered = renderStepCompiled(rawStep, rawStep.deferred ? { ...scope, EXIT_CODE: '\u0001' } : scope, ctx, baseDir, where);
   if (ctx.secretNames?.size && rendered.echo) {
     for (const sn of ctx.secretNames) {

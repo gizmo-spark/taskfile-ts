@@ -9,7 +9,7 @@ export { buildGraph, assertNoStaticCycles } from './graph.ts';
 export { compileScope, taskBaseDir, renderStepCompiled, type CompileCtx } from './compile.ts';
 export { runFrames, type FramesOpts } from './interpreter/loop.ts';
 export { buildTaskPlan, describePlan, type Node } from './interpreter/nodes.ts';
-export { STRATEGIES } from './interpreter/strategies.ts';
+export { HANDLERS } from './interpreter/handlers.ts';
 export { run, parseTargets, quoteArg, type RunOptions, type RunResult } from './runner.ts';
 export { createDriverRegistry, shellDriver, builtinDriver, defaultBuiltins, defaultSpawn } from './drivers.ts';
 export { render } from './template.ts';

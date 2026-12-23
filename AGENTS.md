@@ -78,12 +78,12 @@ drivers, captures and reports are the dynamic plane (see research/ESPECIFICACION
 
 | You want to add… | Register in |
 |---|---|
-| a new `vars:` shape | `lib/extensions.ts` → `varForms` (or caller-side `RunOptions.extensions.varForms`) |
-| a new node kind / control-flow | `lib/extensions.ts` → `strategies` + a node type in `interpreter/nodes.ts` |
+| a new `vars:` shape | `lib/extensions.ts` → `varResolvers` (or caller-side `RunOptions.extensions.varResolvers`) |
+| a new node kind / control-flow | `lib/extensions.ts` → `handlers` + a node type in `interpreter/nodes.ts` |
 | a new executor | `extensions.ts` → `drivers` (external callers: `RunOptions.drivers`) |
 | a new JS primitive | `extensions.ts` → `builtins` |
 
-Algorithmic files (compile/validate/strategies/loop) must keep consuming registries; do not add
+Algorithmic files (compile/validate/handlers/loop) must keep consuming registries; do not add
 `if (kind === …)` knowledge there. Tests: every new registration point needs one caller-side IoC test.
 
 ## Two-home rule (memory, 2026-12-21)

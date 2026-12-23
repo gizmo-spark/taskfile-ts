@@ -1,15 +1,15 @@
 /**
  * Iterative scheduler of the v4 core (§L.3): frames on a heap, zero recursion between tasks. Strategy
- * dispatch is by LOOKUP per kind (STRATEGIES) and command dispatch by a handler table — the lint
+ * dispatch is by LOOKUP per kind (HANDLERS) and command dispatch by a handler table — the lint
  * forbids switch/`kind ===` here. The core owns the invariants:
- *   leases only on spawn (B1) · wait-graph with cycles (B2) · kind intact leaf→root (B3, strategies)
+ *   leases only on spawn (B1) · wait-graph with cycles (B2) · kind intact leaf→root (B3, handlers)
  *   dry without effects (B4) · dedup per run: with owner · report per invocation (B6).
  */
 import { buildTaskPlan } from './nodes.ts';
 import { defaultSpawn } from '../drivers.ts';
 import type { Node } from './nodes.ts';
 import { DEFAULT_FINGERPRINT } from '../extensions.ts';
-import { STRATEGIES, nodeLabel, type Cmd, type Ev, type Frame, type NodeResult, type Svc } from './strategies.ts';
+import { HANDLERS, nodeLabel, type Cmd, type Ev, type Frame, type NodeResult, type Svc } from './handlers.ts';
 import type { CompileCtx } from '../compile.ts';
 import type { Dep, DriverCtx, RunReport, Sink, SpawnFn, StepResult, Taskfile, TaskOutcome, VarValue } from '../types.ts';
 
@@ -34,8 +34,8 @@ export type FramesOpts = {
   /** ⚙️ structured traces of the loop (web/sim, future hook bus). Synchronous, no I/O. */
   trace?: (ev: TraceEvent) => void;
   hooks?: Record<string, (ev: TraceEvent) => void>;
-  varForms?: import('../compile.ts').VarForm[];
-  strategies?: Record<string, { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }>;
+  varResolvers?: import('../compile.ts').VarResolver[];
+  handlers?: Record<string, { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }>;
 };
 
 export type TraceEvent =
@@ -68,8 +68,8 @@ const doneResult = (): NodeResult => ({ status: 'done', exitCode: 0 });
 type StrategyMap = Record<string, { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }>;
 
 class Engine {
-  private strategies: StrategyMap;
-  private strategy(f: Frame) { return this.strategies[f.node.kind]; }
+  private handlers: StrategyMap;
+  private handler(f: Frame) { return this.handlers[f.node.kind]; }
   private t0 = Date.now();
   private trace(ev: TraceEvent): void {
     try { this.opts.trace?.(ev); } catch { /* a trace never breaks a run */ }
@@ -96,11 +96,11 @@ class Engine {
   constructor(targets: Dep[], opts: FramesOpts) {
     this.targets = targets;
     this.opts = opts;
-    this.strategies = opts.strategies ?? STRATEGIES;
+    this.handlers = opts.handlers ?? HANDLERS;
     this.sem = new Semaphore(opts.concurrency ?? 0);
     this.ctx = {
       taskfile: opts.taskfile, platform: opts.platform, spawn: opts.spawn,
-      shCache: new Map(), dry: opts.dry, strictVars: Boolean(opts.strictVars), secretNames: new Set(), varForms: opts.varForms,
+      shCache: new Map(), dry: opts.dry, strictVars: Boolean(opts.strictVars), secretNames: new Set(), varResolvers: opts.varResolvers,
       rootDir: opts.rootDir, specialsBase: opts.specialsBase,
     };
   }
@@ -137,7 +137,7 @@ class Engine {
     if (parent) this.forwardChildDone(f, parent);
     // A2: deadline of the FRAME — task.timeout is armed here; deps arm it in join()
     if (node.kind === 'task' && node.timeout) this.arm(f.id, node.timeout);
-    this.push(() => this.applyCmds(f, this.strategies[f.node.kind]!.start(f, this.svc())));
+    this.push(() => this.applyCmds(f, this.handlers[f.node.kind]!.start(f, this.svc())));
     return f;
   }
 
@@ -201,7 +201,7 @@ class Engine {
 
   private event(f: Frame, ev: Ev): void {
     if (!this.frames.has(f.id)) return;
-    this.push(() => this.applyCmds(f, this.strategies[f.node.kind]!.event(f, ev, this.svc())));
+    this.push(() => this.applyCmds(f, this.handlers[f.node.kind]!.event(f, ev, this.svc())));
   }
 
   // ── core primitives ────────────────────────────────────────────────────────

@@ -148,7 +148,7 @@ export async function run(opts: RunOptions): Promise<RunResult> {
     fs: opts.fs,
   };
 
-  const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks, strategies: ext.strategies, varForms: ext.varForms(), fingerprint: ext.fingerprint });
+  const report = await runFrames(targets, { ...framesOpts, taskfile, trace: opts.trace, hooks: opts.hooks, handlers: ext.handlers, varResolvers: ext.varResolvers(), fingerprint: ext.fingerprint });
   flushSink();
   let exitCode = 0;
   for (const outcome of report.invocations ?? report.outcomes.values()) {   // B6: invocation order

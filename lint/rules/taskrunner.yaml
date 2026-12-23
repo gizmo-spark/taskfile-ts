@@ -68,7 +68,7 @@ rules:
       - 'lib/interpreter/*.ts'
     pattern: '\bswitch\s*\('
     severity: error
-    message: 'interpreter must dispatch via lookup tables (STRATEGIES/handlers), never switch'
+    message: 'interpreter must dispatch via lookup tables (HANDLERS/handlers), never switch'
 
   # user rule: no if/else chains — dispatch by structure, single early guards are fine
   - id: tr-no-else-if
@@ -84,7 +84,7 @@ rules:
     type: required_paths
     paths:
       - lib/interpreter/nodes.ts
-      - lib/interpreter/strategies.ts
+      - lib/interpreter/handlers.ts
       - lib/interpreter/loop.ts
       - lib/locate.ts
     severity: error
@@ -117,15 +117,15 @@ rules:
     severity: error
     message: 'interpreter frames are pure visitors — register the effect (svc/ext) instead of importing {import}'
 
-  # audit-sol lesson #2: `this.strategies` existed but the code dispatched the module constant
+  # audit-sol lesson #2: `this.handlers` existed but the code dispatched the module constant
   # (injection was DEAD). In loop.ts the constant may only appear in the fallback default.
   - id: tr-live-registry-dispatch
     type: text_forbidden
     scope:
       - 'lib/interpreter/loop.ts'
-    pattern: 'STRATEGIES\['
+    pattern: 'HANDLERS\['
     severity: error
-    message: 'loop must dispatch via this.strategies (the injected registry), never the module constant'
+    message: 'loop must dispatch via this.handlers (the injected registry), never the module constant'
 
   # hygiene trio (house-lint proven 2026-12-21): English comments / semantic doc above exports /
   # blank line after top-level blocks. Whole-file 'gm' regex — verified against this engine by canary.

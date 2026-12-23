@@ -357,8 +357,8 @@ const taskStrategy = {
   },
 };
 
-/** dispatch: the only strategy-selection mechanism (§L.2) */
-export const STRATEGIES: Record<Node['kind'], { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }> = {
+/** dispatch: the only handler-selection mechanism (§L.2) */
+export const HANDLERS: Record<Node['kind'], { start(f: Frame, svc: Svc): Cmd[]; event(f: Frame, ev: Ev, svc: Svc): Cmd[] }> = {
   seq: seqStrategy,
   parallel: parallelStrategy,
   guard: guardStrategy,

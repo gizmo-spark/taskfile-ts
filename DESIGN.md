@@ -113,7 +113,7 @@ flowchart LR
 
 ## 7. What runs and what does not (subset)
 
-> **Current milestone (2026-12-18)**: core refactor into a **true composite + strategy visitor
+> **Current milestone (2026-12-18)**: core refactor into a **true composite + handler visitor
 > without ifs/switches + frame loop** (see `research/ESPECIFICACION.md` §L and TODO). Gate: zero observable
 > regression in the current suite and in the dogfood. Everything below is reordered around that milestone.
 

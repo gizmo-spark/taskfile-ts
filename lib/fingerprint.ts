@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** the registrable surface (extensions.ts): the task strategy only SEES this API, never fs */
+/** the registrable surface (extensions.ts): the task handler only SEES this API, never fs */
 export type FingerprintApi = {
   isStale(spec: ChecksumSpec): boolean;
   pending(spec: ChecksumSpec): string | undefined;
